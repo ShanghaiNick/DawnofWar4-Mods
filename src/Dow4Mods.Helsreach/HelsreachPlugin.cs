@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.4";
+    public const string Version = "0.0.5";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -90,11 +90,15 @@ public sealed class HelsreachPlugin : BasePlugin
         {
             text += Patch(harmony, AccessTools.Method(screen, "OnCampaignSelected"), nameof(Hooks.AfterCampaignSelected), false, "campaign selected");
             text += Patch(harmony, AccessTools.Method(screen, "RefreshSelectedCampaign"), nameof(Hooks.AfterCampaignRefreshed), false, "campaign refreshed");
-            text += Patch(harmony, AccessTools.Method(screen, "FinalizeSetCampaign"), nameof(Hooks.AfterCampaignRefreshed), false, "campaign set");
+            text += Patch(harmony, AccessTools.Method(screen, "FinalizeSetCampaign"), nameof(Hooks.AfterCampaignSet), false, "campaign set");
+            text += Patch(harmony, AccessTools.Method(screen, "CycleCampaign"), nameof(Hooks.AfterCycle), false, "campaign cycled");
+            text += Patch(harmony, AccessTools.Method(screen, "UpdateButtonAvailability"), nameof(Hooks.AfterButtons), false, "buttons updated");
+            text += Patch(harmony, AccessTools.Method(screen, "UpdateCampaignSelectionPosition"), nameof(Hooks.AfterPosition), false, "position updated");
+            text += Patch(harmony, AccessTools.Method(screen, "SetupVideoForCampaign"), nameof(Hooks.AfterVideo), false, "video set up");
         }
 
         CanAddEntry = AddEntry.Value && list >= 1 && block == 6;
-        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 3. " +
+        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7. " +
                     $"The entry will be added: {CanAddEntry}.");
     }
 
@@ -146,6 +150,9 @@ internal static class Hooks
     private static int _errors;
     private static int _blockedLines;
     private static bool _cardSeen;
+    private static bool _cardsListed;
+    private static bool _textSaid;
+    private static readonly System.Collections.Generic.HashSet<string> Seen = new();
 
     // ---------- the campaign list ----------
 
@@ -253,10 +260,63 @@ internal static class Hooks
     // ---------- the entry's own text ----------
 
     public static void AfterCampaignSelected(CampaignSelectionViewModel __instance, CampaignViewModel selectedCampaignViewModel) =>
-        Guard("campaign selected", () => DressScreen(__instance, selectedCampaignViewModel));
+        OnScreen("campaign selected", __instance, selectedCampaignViewModel);
 
     public static void AfterCampaignRefreshed(CampaignSelectionViewModel __instance, CampaignViewModel value) =>
-        Guard("campaign refreshed", () => DressScreen(__instance, value));
+        OnScreen("campaign refreshed", __instance, value);
+
+    public static void AfterCampaignSet(CampaignSelectionViewModel __instance, CampaignViewModel value) =>
+        OnScreen("campaign set", __instance, value);
+
+    public static void AfterCycle(CampaignSelectionViewModel __instance) => OnScreen("campaign cycled", __instance, null);
+
+    public static void AfterButtons(CampaignSelectionViewModel __instance) => OnScreen("buttons updated", __instance, null);
+
+    public static void AfterPosition(CampaignSelectionViewModel __instance, CampaignViewModel selectedCampaignViewModel) =>
+        OnScreen("position updated", __instance, selectedCampaignViewModel);
+
+    public static void AfterVideo(CampaignSelectionViewModel __instance, CampaignViewModel selectedCampaignViewModel) =>
+        OnScreen("video set up", __instance, selectedCampaignViewModel);
+
+    /// <summary>Every place the screen changes its campaign leads here. The first call from each place is logged.</summary>
+    private static void OnScreen(string where, CampaignSelectionViewModel? screen, CampaignViewModel? selected)
+    {
+        try
+        {
+            if (screen == null)
+            {
+                return;
+            }
+
+            selected ??= screen._selectedCampaign;
+            if (Seen.Add(where))
+            {
+                Log($"screen hook '{where}' ran for the first time; selected: '{selected?._campaignConfig?.Identifier}'.");
+            }
+
+            if (!_cardsListed)
+            {
+                var cards = screen.Campaigns;
+                if (cards != null && cards.Count > 0)
+                {
+                    _cardsListed = true;
+                    var names = new System.Text.StringBuilder();
+                    for (var i = 0; i < cards.Count; i++)
+                    {
+                        names.Append(i == 0 ? string.Empty : ", ").Append(cards[i]?._campaignConfig?.Identifier);
+                    }
+
+                    Log($"the screen's cards: {names}");
+                }
+            }
+
+            DressScreen(screen, selected);
+        }
+        catch (Exception e)
+        {
+            Report(where, e);
+        }
+    }
 
     private static void Dress(CampaignViewModel? card)
     {
@@ -287,6 +347,11 @@ internal static class Hooks
         Dress(selected);
         SetIfDifferent(screen.Title, HelsreachPlugin.Title.Value, value => screen.Title = value);
         SetIfDifferent(screen.FactionTitle, HelsreachPlugin.FactionTitle.Value, value => screen.FactionTitle = value);
+        if (!_textSaid)
+        {
+            _textSaid = true;
+            Log($"text set. The screen now says: title='{screen.Title}' faction='{screen.FactionTitle}'.");
+        }
     }
 
     private static void SetIfDifferent(string? current, string? wanted, Action<string> set)
