@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.15";
+    public const string Version = "0.1.17";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -65,6 +65,7 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<bool> CallInsEnabled = null!;
     internal static ConfigEntry<string> CallIns = null!;
     internal static ConfigEntry<string> CallInProof = null!;
+    internal static ConfigEntry<string> DumpScenarios = null!;
     internal static ConfigEntry<int> SquadVeterancy = null!;
     internal static ConfigEntry<int> SquadModels = null!;
     internal static ConfigEntry<string> ChampionUnit = null!;
@@ -166,6 +167,7 @@ public sealed class HelsreachPlugin : BasePlugin
         CallInsEnabled = Config.Bind("CallIns", "Enabled", true, "Give the player the call-ins below in Helsreach missions (the game calls them stratagems).");
         CallIns = Config.Bind("CallIns", "Stratagems", "strat_spm_attack_bombingrun, strat_spm_attack_orbitalbeam", "The call-ins, by the game's identifiers, separated by commas: the bombing run and the strike from orbit. See buffs_and_upgrades.txt beside the plugin for the others.");
         CallInProof = Config.Bind("Test", "CallInProof", "", "A test aid: the identifier of one call-in to fire once at the enemy headquarters, 20 seconds after the garrison is placed. Empty: off.");
+        DumpScenarios = Config.Bind("Test", "DumpScenarios", "", "A test aid: mission identifiers separated by commas (or the word all). Their scripts and win conditions are written to mission_scripts beside the plugin at the main menu, without playing them. Empty: off.");
         SquadSeparate = Config.Bind("Squad", "Separate", true, "true: every knight is his own unit of one model and carries his own name (needs the Names plugin to show it). false: one unit of [Squad] Models knights, called by [Squad] Title.");
         SquadVeterancy = Config.Bind("Squad", "Veterancy", 3, "The veterancy level the main squad starts with (0: none). Only this squad gets it.");
         SquadModels = Config.Bind("Squad", "Models", 5, "How many knights the squad has (0: the unit's own number).");

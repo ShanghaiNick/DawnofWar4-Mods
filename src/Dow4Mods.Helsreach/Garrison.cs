@@ -815,6 +815,120 @@ internal static class Garrison
     }
     // ---------- choosing what to place ----------
 
+    /// <summary>Every mission and map the game knows, with who fights on it; and on request their scripts.</summary>
+    private static void ListScenarios(string folder)
+    {
+        try
+        {
+            var service = KingArt.GameCore.ServiceLocator.Instance.GetService<KingArt.Serialization.IConfigService>();
+            var concrete = service?.TryCast<KingArt.Serialization.ConfigService>();
+            var list = concrete?._availableScenarioConfigs;
+            if (concrete == null || list == null)
+            {
+                Log("list: the game's mission store was not found.");
+                return;
+            }
+
+            var text = new System.Text.StringBuilder();
+            text.AppendLine($"Missions and maps the game knows ({list.Count}). Written by {HelsreachPlugin.Name} {HelsreachPlugin.Version}.");
+            text.AppendLine("identifier | mission type | modes | biome | shown in menu | sides (slot: faction, team) | goals");
+            var known = new List<string>();
+            for (var i = 0; i < list.Count; i++)
+            {
+                var one = list[i];
+                if (one == null)
+                {
+                    continue;
+                }
+
+                var line = one.Identifier ?? string.Empty;
+                known.Add(line);
+                try
+                {
+                    var sides = new List<string>();
+                    var slots = one.BattleSlotsConfig?.BattleSlotConfigs?.Cast<Il2CppSystem.Collections.Generic.List<BattleSlotConfig>>();
+                    for (var s = 0; slots != null && s < slots.Count; s++)
+                    {
+                        var slot = slots[s];
+                        if (slot != null && slot.Active)
+                        {
+                            sides.Add($"{(int)slot.BattleSlotId}: {slot.ChosenFaction}, team {(int)slot.ChosenTeam}");
+                        }
+                    }
+
+                    var goals = new List<string>();
+                    var teams = one.TeamConfigs;
+                    for (var tm = 0; teams != null && tm < teams.Count; tm++)
+                    {
+                        var outcomes = teams[tm]?.Outcomes;
+                        for (var o = 0; outcomes != null && o < outcomes.Count && goals.Count < 8; o++)
+                        {
+                            goals.Add(outcomes[o]?.Name ?? string.Empty);
+                        }
+                    }
+
+                    line += $" | {one.MissionType} | {one.ScenarioType} | {one.Biome} | {one.ShowInMenu} | {string.Join("; ", sides)} | {string.Join(", ", goals)}";
+                }
+                catch (Exception e)
+                {
+                    line += " | (not readable: " + e.GetType().Name + ")";
+                }
+
+                text.AppendLine(line);
+            }
+
+            File.WriteAllText(Path.Combine(folder, "scenarios.txt"), text.ToString());
+            Log($"list: {list.Count} missions and maps; written to scenarios.txt beside the plugin.");
+
+            var asked = (HelsreachPlugin.DumpScenarios.Value ?? string.Empty).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            if (asked.Count == 0)
+            {
+                return;
+            }
+
+            if (asked.Any(x => x.Equals("all", StringComparison.OrdinalIgnoreCase)))
+            {
+                asked = known;
+            }
+
+            var scripts = Path.Combine(folder, "mission_scripts");
+            Directory.CreateDirectory(scripts);
+            var settings = new Newtonsoft.Json.JsonSerializerSettings();
+            settings.TypeNameHandling = Newtonsoft.Json.TypeNameHandling.Auto;
+            settings.ReferenceLoopHandling = Newtonsoft.Json.ReferenceLoopHandling.Ignore;
+            var written = 0;
+            var failed = new List<string>();
+            foreach (var identifier in asked)
+            {
+                try
+                {
+                    var name = string.Concat(identifier.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_'));
+                    if (concrete.TryGetBattlePlan(identifier, out var plan, true) && plan != null)
+                    {
+                        File.WriteAllText(Path.Combine(scripts, name + ".txt"), plan.CreateDump() ?? string.Empty);
+                        written++;
+                    }
+
+                    if (concrete.TryGetScenarioConfig(identifier, out var scenario, true) && scenario != null && scenario.TeamConfigs != null)
+                    {
+                        File.WriteAllText(Path.Combine(scripts, name + ".outcomes.txt"),
+                            Newtonsoft.Json.JsonConvert.SerializeObject(scenario.TeamConfigs.Cast<Il2CppSystem.Object>(), Newtonsoft.Json.Formatting.Indented, settings) ?? string.Empty);
+                    }
+                }
+                catch (Exception e)
+                {
+                    failed.Add($"{identifier} ({e.GetType().Name})");
+                }
+            }
+
+            Log($"list: {written} mission scripts written to mission_scripts.{(failed.Count > 0 ? " Not written: " + string.Join(", ", failed.Take(6)) + "." : string.Empty)}");
+        }
+        catch (Exception e)
+        {
+            Log("list: the missions could not be listed: " + e.GetType().Name + ": " + Short(e.Message));
+        }
+    }
+
     /// <summary>The buffs, upgrades and stratagems the game has loaded, by name, for the config.</summary>
     private static void ListOthers(string folder, string when)
     {
@@ -886,7 +1000,39 @@ internal static class Garrison
 
         var text = new System.Text.StringBuilder();
         text.AppendLine($"Model parts on the map whose name holds one of: {string.Join(", ", words)}. Written by {HelsreachPlugin.Name} {HelsreachPlugin.Version}.");
-        text.AppendLine("kind | where | mesh | bones | root bone | materials | shown");
+        text.AppendLine("kind | where | mesh | bones | root bone | materials | shown | mesh readable, vertices, parts, bind poses | where the model stands");
+        static string MeshFacts(Mesh? mesh)
+        {
+            if (mesh == null)
+            {
+                return "none";
+            }
+
+            var poses = -1;
+            try
+            {
+                poses = mesh.bindposeCount;
+            }
+            catch
+            {
+                // Not every build of the engine has this.
+            }
+
+            return $"{mesh.isReadable}, {mesh.vertexCount}, {mesh.subMeshCount}, {poses}";
+        }
+
+        static string Stands(Transform? at)
+        {
+            if (at == null)
+            {
+                return string.Empty;
+            }
+
+            var root = at.root;
+            var p = root.position;
+            return $"({p.x:0.0}, {p.y:0.0}, {p.z:0.0})";
+        }
+
         var lines = 0;
         var skinned = Resources.FindObjectsOfTypeAll(Il2CppType.Of<SkinnedMeshRenderer>());
         for (var i = 0; i < skinned.Length && lines < 4000; i++)
@@ -910,7 +1056,7 @@ internal static class Garrison
                 names.Add(materials[m] != null ? materials[m].name : "none");
             }
 
-            text.AppendLine($"skinned | {where} | {(one.sharedMesh != null ? one.sharedMesh.name : "none")} | {(one.bones != null ? one.bones.Length : 0)} | {(one.rootBone != null ? one.rootBone.name : "none")} | {string.Join(",", names)} | {one.gameObject.activeInHierarchy}");
+            text.AppendLine($"skinned | {where} | {(one.sharedMesh != null ? one.sharedMesh.name : "none")} | {(one.bones != null ? one.bones.Length : 0)} | {(one.rootBone != null ? one.rootBone.name : "none")} | {string.Join(",", names)} | {one.gameObject.activeInHierarchy} | {MeshFacts(one.sharedMesh)} | {Stands(one.transform)}");
             lines++;
         }
 
@@ -929,7 +1075,7 @@ internal static class Garrison
                 continue;
             }
 
-            text.AppendLine($"fixed | {where} | {(one.sharedMesh != null ? one.sharedMesh.name : "none")} | 0 | none | | {one.gameObject.activeInHierarchy}");
+            text.AppendLine($"fixed | {where} | {(one.sharedMesh != null ? one.sharedMesh.name : "none")} | 0 | none | | {one.gameObject.activeInHierarchy} | {MeshFacts(one.sharedMesh)} | {Stands(one.transform)}");
             lines++;
         }
 
@@ -1157,6 +1303,7 @@ internal static class Garrison
             var byFaction = string.Join(", ", units.GroupBy(u => u.Faction.ToString()).Select(g => g.Key + " " + g.Count()));
             Log($"list: {units.Count} units ({byFaction}) and {structures.Count} structures loaded {when}; written to units_and_structures.txt beside the plugin.");
             ListOthers(folder, when);
+            ListScenarios(folder);
         }
         catch (Exception e)
         {
