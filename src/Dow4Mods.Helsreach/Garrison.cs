@@ -248,6 +248,7 @@ internal static class Garrison
             Log($"garrison: the player's units could not be found; placing at the side's start ({origin.X:0.0}, {origin.Y:0.0}).");
         }
 
+        TitanSpots.Clear();
         PlaceSquad(player.BattleSlotId, origin);
         PlaceTrials(player.BattleSlotId, origin);
         _pictureOf = origin;
@@ -324,6 +325,13 @@ internal static class Garrison
         Lens.Ask(squad, Path.Combine(folder, name + "_squad_wide.png"), 30f, 24f);
         HeroPictures("0");
         Guard("trials", ReportTrials);
+        for (var i = 0; i < TitanSpots.Count; i++)
+        {
+            var (what, where) = TitanSpots[i];
+            var look = new Vector3(where.X, Regalia.Ground + 8f, -where.Y);
+            Lens.Ask(look, Path.Combine(folder, $"{name}_titan_{i + 1}_{what}.png"), 60f, 40f);
+            Log($"god-machines: models near where '{what}' was asked for: {Regalia.Near(new Vector3(where.X, 0f, -where.Y), 25f, false)}");
+        }
 
         if (_pictureOfLine.HasValue)
         {
@@ -393,7 +401,9 @@ internal static class Garrison
             for (var i = 0; i < here.Count; i++)
             {
                 var across = (i % 2 == 0 ? 1f : -1f) * (half + 20f + (i / 2) * 24f);
-                SpawnUnit(here[i], owner, new Vector2D(origin.X + dx * forward + px * across, origin.Y + dy * forward + py * across));
+                var stand = new Vector2D(origin.X + dx * forward + px * across, origin.Y + dy * forward + py * across);
+                SpawnUnit(here[i], owner, stand);
+                TitanSpots.Add((here[i], stand));
             }
 
             Log(here.Count > 0
@@ -410,6 +420,8 @@ internal static class Garrison
     private static int _proofAt;
     private static int _picturesAt;
     private static BattleSlotId _callInSlot;
+
+    private static readonly List<(string What, Vector2D Where)> TitanSpots = new();
 
     private static bool KnownUnit(string identifier) =>
         Units().Any(u => string.Equals(u.Identifier, identifier, StringComparison.OrdinalIgnoreCase));
