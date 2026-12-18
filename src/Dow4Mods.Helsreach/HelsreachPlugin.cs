@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.6";
+    public const string Version = "0.0.7";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -39,6 +39,32 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<bool> HookBlock = null!;
     internal static ConfigEntry<bool> HookText = null!;
     internal static ConfigEntry<bool> HookPlayMission = null!;
+    internal static ConfigEntry<bool> HookVideo = null!;
+    internal static ConfigEntry<string> VideoFile = null!;
+
+    /// <summary>The preview video's file name, and its full path when the file is in the plugin's folder.</summary>
+    internal static string PreviewVideoName => System.IO.Path.GetFileName(VideoFile.Value ?? string.Empty);
+
+    internal static string? PreviewVideoPath
+    {
+        get
+        {
+            var name = PreviewVideoName;
+            if (name.Length == 0)
+            {
+                return null;
+            }
+
+            var folder = System.IO.Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location);
+            if (string.IsNullOrEmpty(folder))
+            {
+                return null;
+            }
+
+            var path = System.IO.Path.Combine(folder, name);
+            return System.IO.File.Exists(path) ? path : null;
+        }
+    }
     internal static bool CanAddEntry;
 
     public override void Load()
@@ -61,6 +87,11 @@ public sealed class HelsreachPlugin : BasePlugin
         HookText = Config.Bind("Hooks", "Text", true, "Hook campaign selection, to give the entry its own title and description.");
 
         HookPlayMission = Config.Bind("Hooks", "PlayMission", true, "Hook the Play Mission screen, to take the Helsreach icon off its faction row.");
+
+        HookVideo = Config.Bind("Hooks", "Video", true, "Hook the menu's video player, to play the Helsreach card's own video.");
+        VideoFile = Config.Bind("Video", "File", "helsreach_preview.mp4",
+            "A video file in this plugin's folder, played on the Helsreach card in place of the copied campaign's video " +
+            "(H.264 .mp4 or VP8 .webm). When there is no such file, the copied campaign's video plays.");
 
         var harmony = new Harmony(Id);
         var screen = typeof(CampaignSelectionViewModel);
@@ -111,8 +142,15 @@ public sealed class HelsreachPlugin : BasePlugin
             hide += Patch(harmony, AccessTools.Method(missions, "SetSelectCampaignFilter"), nameof(Hooks.StopMissionFilter), true, "mission filter chosen");
         }
 
+        var video = 0;
+        if (HookVideo.Value)
+        {
+            var binding = typeof(KingArt.UI.DataBindingItems.InGameHud.MVVM.VideoPlayerBinding);
+            video += Patch(harmony, AccessTools.Method(binding, "PlayMovie"), nameof(Hooks.BeforeMovie), true, "movie played");
+        }
+
         CanAddEntry = AddEntry.Value && list >= 1 && block == 6;
-        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7, play mission {hide} of 3. " +
+        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7, play mission {hide} of 3, video {video} of 1. " +
                     $"The entry will be added: {CanAddEntry}.");
     }
 
@@ -165,6 +203,9 @@ internal static class Hooks
     private static int _blockedLines;
     private static bool _cardSeen;
     private static bool _cardsListed;
+    private static bool _videoSaid;
+    private static IntPtr _ownVideoPlayer;
+    private static CampaignSelectionViewModel? _screen;
     private static bool _filterSaid;
     private static bool _textSaid;
     private static readonly System.Collections.Generic.HashSet<string> Seen = new();
@@ -174,7 +215,11 @@ internal static class Hooks
     public static void WithManager(CampaignManager __instance) => Guard("campaign manager", () => Ensure(__instance));
 
     public static void BeforeScreenOpened(CampaignSelectionViewModel __instance) =>
-        Guard("screen opened", () => Ensure(__instance._campaignManager));
+        Guard("screen opened", () =>
+        {
+            _screen = __instance;
+            Ensure(__instance._campaignManager);
+        });
 
     private static void Ensure(CampaignManager? manager)
     {
@@ -303,6 +348,7 @@ internal static class Hooks
                 return;
             }
 
+            _screen = screen;
             selected ??= screen._selectedCampaign;
             if (Seen.Add(where))
             {
@@ -375,6 +421,82 @@ internal static class Hooks
         {
             set(wanted);
         }
+    }
+
+    // ---------- the entry's own video ----------
+
+    /// <summary>
+    /// The menu's video player is about to load a campaign's video. When the Helsreach card is the selected one
+    /// and its own video file is in the plugin's folder, that file is played instead.
+    /// </summary>
+    public static bool BeforeMovie(KingArt.UI.DataBindingItems.InGameHud.MVVM.VideoPlayerBinding __instance, ref Il2CppTask __result)
+    {
+        try
+        {
+            var player = __instance?.VideoPlayer;
+            if (player == null)
+            {
+                return true;
+            }
+
+            var ours = IsOurs(_screen?._selectedCampaign);
+            var file = ours ? HelsreachPlugin.PreviewVideoPath : null;
+            if (file == null)
+            {
+                if (_ownVideoPlayer != IntPtr.Zero && player.Pointer == _ownVideoPlayer)
+                {
+                    // Hand the player back to the game the way it was.
+                    _ownVideoPlayer = IntPtr.Zero;
+                    player.Stop();
+                    player.url = string.Empty;
+                    player.source = UnityEngine.Video.VideoSource.VideoClip;
+                }
+
+                if (ours && !_videoSaid)
+                {
+                    _videoSaid = true;
+                    Log($"video: no file '{HelsreachPlugin.PreviewVideoName}' in the plugin's folder, so the copied campaign's video plays. " +
+                        $"The game's name for that video: '{__instance!._sourceURL}'.");
+                }
+
+                return true;
+            }
+
+            if (!_videoSaid)
+            {
+                _videoSaid = true;
+                Log($"video: playing '{HelsreachPlugin.PreviewVideoName}' in place of the game's '{__instance!._sourceURL}'.");
+            }
+
+            player.Stop();
+            player.source = UnityEngine.Video.VideoSource.Url;
+            player.url = file;
+            player.isLooping = true;
+            player.Play();
+            _ownVideoPlayer = player.Pointer;
+            ClearSubtitles();
+            __result = Il2CppTask.CompletedTask;
+            return false;
+        }
+        catch (Exception e)
+        {
+            Report("video", e);
+            return true;
+        }
+    }
+
+    /// <summary>The copied campaign's subtitles do not belong to our video.</summary>
+    private static void ClearSubtitles()
+    {
+        var controller = _screen?.VideoControllerViewModel;
+        if (controller == null)
+        {
+            return;
+        }
+
+        controller._subtitles?.Clear();
+        controller.CurrentSubtitleText = string.Empty;
+        controller.SecondCurrentSubtitleText = string.Empty;
     }
 
     // ---------- off the Play Mission screen ----------
