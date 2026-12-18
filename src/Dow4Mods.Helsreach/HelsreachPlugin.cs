@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.8";
+    public const string Version = "0.0.9";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -40,6 +40,10 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<bool> HookText = null!;
     internal static ConfigEntry<bool> HookPlayMission = null!;
     internal static ConfigEntry<bool> HookVideo = null!;
+    internal static ConfigEntry<bool> AllowStart = null!;
+    internal static ConfigEntry<string> Missions = null!;
+    internal const string OldDescription = "Armageddon burns. The hive city of Helsreach must hold.\n\nThis campaign is being built. It cannot be started yet.";
+    internal const string NewDescription = "Armageddon burns. The hive city of Helsreach must hold.\n\nA first cut: two hive-city battles. More to come.";
     internal static ConfigEntry<string> VideoFile = null!;
 
     /// <summary>The preview video's file name, and its full path when the file is in the plugin's folder.</summary>
@@ -92,6 +96,17 @@ public sealed class HelsreachPlugin : BasePlugin
         VideoFile = Config.Bind("Video", "File", "helsreach_preview.mp4",
             "A video file in this plugin's folder, played on the Helsreach card in place of the copied campaign's video " +
             "(H.264 .mp4 or VP8 .webm). When there is no such file, the copied campaign's video plays.");
+
+        AllowStart = Config.Bind("Campaign", "AllowStart", true,
+            "Let Start Campaign begin the Helsreach campaign. Its saves carry its own name and never replace another campaign's.");
+        Missions = Config.Bind("Campaign", "Missions",
+            "HiveCity_Slums_c04m02_Beachhead,HiveCity_Slums_c04m05_GrandEngagement",
+            "The campaign's missions, in order, by the game's own identifiers (the BepInEx log lists them all). " +
+            "For now they must be missions of the campaign the entry is copied from. The first starts at once; each later one opens when the one before it is won.");
+        if (Description.Value == OldDescription)
+        {
+            Description.Value = NewDescription;
+        }
 
         var harmony = new Harmony(Id);
         var screen = typeof(CampaignSelectionViewModel);
@@ -285,8 +300,111 @@ internal static class Hooks
         copy.hideFlags = UnityEngine.HideFlags.HideAndDontSave;
         copy.Identifier = HelsreachPlugin.CampaignId;
         copy.Order = highestOrder + 1;
+        try
+        {
+            Shape(copy);
+        }
+        catch (Exception e)
+        {
+            _startable = false;
+            Report("missions", e);
+        }
+
         configs.Add(copy);
-        Log($"entry added: '{copy.Identifier}', a copy of '{source.Identifier}', order {copy.Order}. It cannot be started.");
+        Log($"entry added: '{copy.Identifier}', a copy of '{source.Identifier}', order {copy.Order}. " +
+            (CanStart(null) ? "Start Campaign will begin it." : "It cannot be started."));
+    }
+
+    private static bool _startable;
+    private static int _startLines;
+
+    /// <summary>True when Start Campaign may begin our campaign: the mission list was built and the player allows it.</summary>
+    private static bool CanStart(string? what)
+    {
+        var can = _startable && HelsreachPlugin.AllowStart.Value;
+        if (can && what != null && _startLines < 6)
+        {
+            _startLines++;
+            Log($"start allowed ({what}): the game now begins the Helsreach campaign.");
+        }
+
+        return can;
+    }
+
+    /// <summary>
+    /// Turns the copied campaign into ours: only the missions asked for, in order, the first starting at once and
+    /// each later one opening when the one before it is won. The copied story (dialogs, films, decisions) is taken out.
+    /// </summary>
+    private static void Shape(CampaignConfigData copy)
+    {
+        _startable = false;
+        var wanted = (HelsreachPlugin.Missions.Value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var entries = copy.Entries;
+        if (entries == null || wanted.Length == 0)
+        {
+            Log("missions: none asked for, so the entry cannot be started.");
+            return;
+        }
+
+        var found = new System.Collections.Generic.List<CampaignEntry>();
+        foreach (var identifier in wanted)
+        {
+            CampaignEntry? match = null;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i]?.TryCast<CampaignEntry>();
+                if (entry != null && string.Equals(entry.Identifier, identifier, StringComparison.OrdinalIgnoreCase))
+                {
+                    match = entry;
+                    break;
+                }
+            }
+
+            if (match == null)
+            {
+                Log($"missions: '{identifier}' is not a mission of the copied campaign; left out.");
+            }
+            else if (!found.Contains(match))
+            {
+                found.Add(match);
+            }
+        }
+
+        if (found.Count == 0)
+        {
+            Log("missions: none of the missions asked for was found, so the entry cannot be started.");
+            return;
+        }
+
+        entries._list.Clear();
+        string? previous = null;
+        var names = new System.Text.StringBuilder();
+        foreach (var entry in found)
+        {
+            var conditions = new CampaignEntryUnlockConditionList();
+            if (previous != null)
+            {
+                var after = new Assets.Code.Campaign.Conditions.CampaignScenarioEntryUnlockedCondition();
+                after.ScenarioIdentifier = previous;
+                conditions.Add(after);
+            }
+
+            entry.UnlockConditions = conditions;
+            entry.AutoStart = previous == null;
+            entry.NotPlayable = false;
+            entries.Add(entry);
+            names.Append(previous == null ? string.Empty : ", ").Append(entry.Identifier);
+            previous = entry.Identifier;
+        }
+
+        var dialogs = copy.Dialogs?.Count ?? 0;
+        var movies = copy.Movies?.Count ?? 0;
+        var decisions = copy.Decisions?.Count ?? 0;
+        copy.Dialogs?._list?.Clear();
+        copy.Movies?._list?.Clear();
+        copy.Decisions?._list?.Clear();
+        _startable = true;
+        Log($"missions: {found.Count} in order: {names}. Taken out of the copy: {dialogs} dialogs, {movies} films, {decisions} decisions.");
     }
 
     private static void Describe(CampaignConfigData? config)
@@ -468,13 +586,94 @@ internal static class Hooks
         }
     }
 
+    private static UnityEngine.Video.VideoPlayer? _player;
+    private static int _playerSearches;
+    private static bool _playersSaid;
+
+    /// <summary>
+    /// Finds the card's video player among the video players the menu holds, when the game's own loading call
+    /// has not shown it to us. The first search writes every player it sees to the log.
+    /// </summary>
+    private static UnityEngine.Video.VideoPlayer? FindPlayer()
+    {
+        try
+        {
+            if (_player != null && _player.gameObject.activeInHierarchy)
+            {
+                return _player;
+            }
+        }
+        catch
+        {
+            // the player we kept is gone; look again
+        }
+
+        _player = null;
+        if (_playerSearches >= 60)
+        {
+            return null;
+        }
+
+        _playerSearches++;
+        var all = UnityEngine.Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<UnityEngine.Video.VideoPlayer>());
+        UnityEngine.Video.VideoPlayer? best = null;
+        var bestScore = 0;
+        var say = !_playersSaid;
+        for (var i = 0; i < all.Length; i++)
+        {
+            var candidate = all[i]?.TryCast<UnityEngine.Video.VideoPlayer>();
+            var owner = candidate?.gameObject;
+            if (candidate == null || owner == null)
+            {
+                continue;
+            }
+
+            var path = owner.name;
+            var parent = owner.transform.parent;
+            for (var depth = 0; depth < 5 && parent != null; depth++)
+            {
+                path = parent.name + "/" + path;
+                parent = parent.parent;
+            }
+
+            var active = owner.activeInHierarchy;
+            var score = (active ? 2 : 0) + (candidate.isPlaying ? 1 : 0) +
+                        (path.Contains("ampaign", StringComparison.Ordinal) ? 4 : 0) +
+                        (path.Contains("ideo", StringComparison.Ordinal) ? 1 : 0);
+            if (say)
+            {
+                Log($"video: a player at '{path}' active={active} playing={candidate.isPlaying} clip='{candidate.clip?.name}' source={candidate.source}");
+            }
+
+            if (active && score > bestScore)
+            {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+
+        if (say && all.Length > 0)
+        {
+            _playersSaid = true;
+            Log($"video: {all.Length} players seen; chosen: '{best?.gameObject.name}'.");
+        }
+
+        _player = best;
+        return best;
+    }
+
     /// <summary>Puts our file on the menu's player, or hands the player back to the game. Safe to call often.</summary>
     private static void ShowVideo(bool ours)
     {
-        var player = _binding?.VideoPlayer;
+        if (!ours && !_ownVideoOn)
+        {
+            return;
+        }
+
+        var player = _binding?.VideoPlayer ?? FindPlayer();
         if (player == null)
         {
-            return; // the player has not been seen yet; the next video load finds it
+            return;
         }
 
         var file = ours ? HelsreachPlugin.PreviewVideoPath : null;
@@ -596,6 +795,11 @@ internal static class Hooks
             return true;
         }
 
+        if (CanStart("initiate"))
+        {
+            return true;
+        }
+
         SayBlocked("initiate");
         __result = Il2CppTask.CompletedTask;
         return false;
@@ -639,6 +843,11 @@ internal static class Hooks
         try
         {
             if (!IsOurs(campaign))
+            {
+                return false;
+            }
+
+            if (CanStart(what))
             {
                 return false;
             }
