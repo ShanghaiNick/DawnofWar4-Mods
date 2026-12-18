@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Dow4Mods.Bench</AssemblyName>
+    <RootNamespace>Dow4Mods.Bench</RootNamespace>
+    <Version>0.1.0</Version>
+    <Description>Build bench: proves the toolchain by loading and writing one line to the BepInEx log.</Description>
+  </PropertyGroup>
+</Project>

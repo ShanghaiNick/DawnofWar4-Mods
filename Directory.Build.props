@@ -1,0 +1,35 @@
+<Project>
+  <!-- Machine-specific settings live in local.props, which git ignores. See local.props.example. -->
+  <Import Project="$(MSBuildThisFileDirectory)local.props" Condition="Exists('$(MSBuildThisFileDirectory)local.props')" />
+
+  <PropertyGroup>
+    <!-- The game folder: the one that holds the DawnOfWar4 and Addressables folders. -->
+    <Dow4Dir Condition="'$(Dow4Dir)' == ''">$(DOW4_DIR)</Dow4Dir>
+    <BepInExDir>$(Dow4Dir)\DawnOfWar4\BepInEx</BepInExDir>
+
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <!-- Keep build paths out of the compiled plugin. -->
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <Authors>ShanghaiNick</Authors>
+  </PropertyGroup>
+
+  <Target Name="CheckDow4Dir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(Dow4Dir)' == '' Or !Exists('$(BepInExDir)\core\BepInEx.Core.dll')"
+           Text="Set Dow4Dir in local.props (see local.props.example) to a game folder with the BepInEx pack installed and launched once." />
+  </Target>
+
+  <!-- BepInEx itself. Never copied to the output: the game already has it. -->
+  <ItemGroup>
+    <Reference Include="BepInEx.Core"><HintPath>$(BepInExDir)\core\BepInEx.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="BepInEx.Unity.IL2CPP"><HintPath>$(BepInExDir)\core\BepInEx.Unity.IL2CPP.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2CppInterop.Runtime"><HintPath>$(BepInExDir)\core\Il2CppInterop.Runtime.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExDir)\core\0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
