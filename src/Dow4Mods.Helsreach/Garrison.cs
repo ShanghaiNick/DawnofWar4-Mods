@@ -33,13 +33,15 @@ internal static class Garrison
     private static int _listedUnits;
     private static BattlePlanSystem? _system;
     private static int _reportAt;
+    private static int _watchUntil;
+    private static string _lastWatch = string.Empty;
     private static float _startedAt;
     private static int _rawLines;
     private static readonly List<(string What, SpawnUnitScriptingAction? Action)> Orders = new();
 
     // ---------- hooks ----------
 
-    public static void AfterInit(BattlePlanSystem __instance, ScenarioConfig scenarioConfig, BattleSlotsConfig battleSlotsConfig) =>
+    public static void AfterInit(BattlePlanSystem __instance, BattlePlanConfig battlePlanConfig, ScenarioConfig scenarioConfig, BattleSlotsConfig battleSlotsConfig) =>
         Guard("mission script set up", () =>
         {
             _scenario = scenarioConfig?.Identifier ?? string.Empty;
@@ -55,6 +57,8 @@ internal static class Garrison
                      && Wanted(_scenario);
             Log($"mission script set up: scenario '{_scenario}', campaign '{campaign}'. Garrison will be placed: {_armed}.");
             LogSlots();
+            DumpScript(battlePlanConfig);
+            DumpOutcomes(scenarioConfig);
         });
 
     public static void AfterTick(BattlePlanSystem __instance, int tick) => Step(tick);
@@ -79,6 +83,22 @@ internal static class Garrison
                     {
                         _reportAt = 0;
                         After();
+                    }
+                });
+            }
+            else if (_watchUntil > 0)
+            {
+                Guard("mission watch", () =>
+                {
+                    _calls++;
+                    var now = tick >= 0 ? tick : _calls;
+                    if (now > _watchUntil)
+                    {
+                        _watchUntil = 0;
+                    }
+                    else if (now % 40 == 0)
+                    {
+                        Watch(now);
                     }
                 });
             }
@@ -122,8 +142,58 @@ internal static class Garrison
             ListLoaded("in the mission");
             Place();
             _reportAt = now + 40;
+            _watchUntil = HelsreachPlugin.GarrisonList.Value ? now + 2400 : 0;
         });
     }
+    /// <summary>Writes the mission's own script, as the game describes it, to a file beside the plugin.</summary>
+    private static void DumpScript(BattlePlanConfig? plan)
+    {
+        if (plan == null || !HelsreachPlugin.GarrisonList.Value)
+        {
+            return;
+        }
+
+        try
+        {
+            var text = plan.CreateDump() ?? string.Empty;
+            var folder = Path.Combine(Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location) ?? ".", "mission_scripts");
+            Directory.CreateDirectory(folder);
+            var name = string.Concat((_scenario.Length > 0 ? _scenario : plan.Identifier ?? "mission").Select(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_'));
+            File.WriteAllText(Path.Combine(folder, name + ".txt"), text);
+            Log($"mission script: {text.Length} characters written to mission_scripts beside the plugin, as '{name}.txt'.");
+        }
+        catch (Exception e)
+        {
+            Log("mission script: it could not be written: " + e.GetType().Name + ": " + Short(e.Message));
+        }
+    }
+
+    /// <summary>Writes the mission's win and loss conditions (they live in the scenario, not in the script) to a file.</summary>
+    private static void DumpOutcomes(ScenarioConfig? scenario)
+    {
+        if (scenario == null || !HelsreachPlugin.GarrisonList.Value)
+        {
+            return;
+        }
+
+        try
+        {
+            var settings = new Newtonsoft.Json.JsonSerializerSettings();
+            settings.TypeNameHandling = Newtonsoft.Json.TypeNameHandling.Auto;
+            settings.ReferenceLoopHandling = Newtonsoft.Json.ReferenceLoopHandling.Ignore;
+            var text = Newtonsoft.Json.JsonConvert.SerializeObject(scenario.TeamConfigs.Cast<Il2CppSystem.Object>(), Newtonsoft.Json.Formatting.Indented, settings) ?? string.Empty;
+            var folder = Path.Combine(Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location) ?? ".", "mission_scripts");
+            Directory.CreateDirectory(folder);
+            var name = string.Concat((_scenario.Length > 0 ? _scenario : scenario.Identifier ?? "mission").Select(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_'));
+            File.WriteAllText(Path.Combine(folder, name + ".outcomes.txt"), text);
+            Log($"mission outcomes: {text.Length} characters written to mission_scripts, as '{name}.outcomes.txt'.");
+        }
+        catch (Exception e)
+        {
+            Log("mission outcomes: they could not be written: " + e.GetType().Name + ": " + Short(e.Message));
+        }
+    }
+
     // ---------- placing ----------
 
     private static void Place()
@@ -189,6 +259,8 @@ internal static class Garrison
             config.BattleSlotId = slot;
             config.PositionType = EntitySpawnPosition.WorldPosition;
             config.Position = spot;
+            // The game reads the place from SpawnPosition; Position alone leaves the unit at the map's origin.
+            config.SpawnPosition = new IVector2ScriptingValue(new WorldScriptingPosition(spot).BoxIl2CppObject().Pointer);
             if (config.HealthPercent <= 0)
             {
                 config.HealthPercent = 100;
@@ -214,6 +286,8 @@ internal static class Garrison
             config.BattleSlotId = slot;
             config.PositionType = EntitySpawnPosition.WorldPosition;
             config.Position = spot;
+            // The game reads the place from SpawnPosition; Position alone leaves the unit at the map's origin.
+            config.SpawnPosition = new IVector2ScriptingValue(new WorldScriptingPosition(spot).BoxIl2CppObject().Pointer);
             config.SkipTransitionAnimation = true;
             var action = config.GetAction();
             action.Execute(null);
@@ -238,7 +312,8 @@ internal static class Garrison
         if (unit.Length > 0)
         {
             SpawnOwn(unit, slot, new Vector2D(origin.X, origin.Y - HelsreachPlugin.GarrisonOffset.Value),
-                HelsreachPlugin.SquadVeterancy.Value, HelsreachPlugin.SquadModels.Value, HelsreachPlugin.SquadTitle.Value);
+                HelsreachPlugin.SquadVeterancy.Value, HelsreachPlugin.SquadModels.Value, HelsreachPlugin.SquadTitle.Value,
+                SquadGroupSuid, "Helsreach_SwordBrethren", HelsreachPlugin.SquadHealth.Value, HelsreachPlugin.SquadBuff.Value);
         }
 
         // The Emperor's Champion: one knight on his own, built on the same unit as the squad.
@@ -246,19 +321,114 @@ internal static class Garrison
         if (champion.Length > 0)
         {
             SpawnOwn(champion, slot, new Vector2D(origin.X + 5f, origin.Y - HelsreachPlugin.GarrisonOffset.Value),
-                HelsreachPlugin.ChampionVeterancy.Value, HelsreachPlugin.ChampionModels.Value, HelsreachPlugin.ChampionName.Value);
+                HelsreachPlugin.ChampionVeterancy.Value, HelsreachPlugin.ChampionModels.Value, HelsreachPlugin.ChampionName.Value,
+                ChampionGroupSuid, "Helsreach_Champion", HelsreachPlugin.ChampionHealth.Value, HelsreachPlugin.ChampionBuff.Value);
         }
     }
 
-    private static void SpawnOwn(string identifier, BattleSlotId slot, Vector2D spot, int veterancy, int models, string what)
+    // Script group numbers of our own, far above the ones a mission uses.
+    private const int SquadGroupSuid = 9_410_001;
+    private const int ChampionGroupSuid = 9_410_002;
+    private static readonly List<(string What, int Suid, float Health, string Buff)> Buffs = new();
+
+    /// <summary>A script group of our own, so that buffs reach these units and no others. False when it could not be made.</summary>
+    private static bool MakeGroup(int suid, string name)
+    {
+        var system = _system;
+        if (system == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (system.GetScriptGroupIdBySUID(suid) >= 0 && system.GetScriptGroupBySUID(suid, out var existing) && existing != null)
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            // Not there yet.
+        }
+
+        var config = new ScriptGroupConfig(name, false);
+        config.SUID = suid;
+        var id = system.RegisterScriptGroup(new ScriptGroup(config));
+        Log($"squad: script group '{name}' made (number {suid}, the game's id {id}).");
+        return true;
+    }
+
+    /// <summary>Forty ticks after the spawn: more health and a buff for the units of our own groups.</summary>
+    private static void ApplyBuffs()
+    {
+        foreach (var (what, suid, health, buff) in Buffs)
+        {
+            try
+            {
+                var members = _system != null && _system.GetScriptGroupBySUID(suid, out var group) && group != null ? group.MembersCount : -1;
+                var done = new List<string>();
+                if (health > 0f && Math.Abs(health - 100f) > 0.5f)
+                {
+                    var config = new SetEntityMaxHealthScriptingActionConfig();
+                    config.Source = SetEntityMaxHealthSource.ScriptGroup;
+                    config.ScriptGroupSUID = suid;
+                    config.HealthPercentage = health;
+                    config.GetAction().Execute(null);
+                    done.Add($"health {health:0} percent");
+                }
+
+                if (!string.IsNullOrWhiteSpace(buff))
+                {
+                    var config = new ToggleScriptGroupBuffScriptingActionConfig();
+                    config.ScriptGroupSUID = suid;
+                    config.BuffIdentifier = buff.Trim();
+                    config.IsOn = true;
+                    config.GetAction().Execute(null);
+                    done.Add($"buff '{buff.Trim()}'");
+                }
+
+                Log($"buff: {what}: {members} unit(s) in its group. {(done.Count == 0 ? "Nothing asked for." : "Asked for " + string.Join(" and ", done) + "; the game took the order without an error.")}");
+            }
+            catch (Exception e)
+            {
+                Log($"buff: {what}: NOT applied: {e.GetType().Name}: {Short(e.Message)}");
+            }
+        }
+
+        Buffs.Clear();
+    }
+
+    private static void SpawnOwn(string identifier, BattleSlotId slot, Vector2D spot, int veterancy, int models, string what,
+        int groupSuid, string groupName, float health, string buff)
     {
         try
         {
+            var grouped = false;
+            try
+            {
+                grouped = MakeGroup(groupSuid, groupName);
+            }
+            catch (Exception e)
+            {
+                Log($"squad: the script group '{groupName}' could not be made ({e.GetType().Name}: {Short(e.Message)}). {what} is placed without its buff.");
+            }
+
             var config = new SpawnUnitScriptingActionConfig();
+            if (grouped)
+            {
+                var groups = new Il2CppSystem.Collections.Generic.List<int>();
+                groups.Add(groupSuid);
+                config.ScriptGroupSUIDs = groups;
+                Buffs.Add((what, groupSuid, health, buff ?? string.Empty));
+            }
+
             config.UnitIdentifier = identifier;
             config.BattleSlotId = slot;
             config.PositionType = EntitySpawnPosition.WorldPosition;
             config.Position = spot;
+            // The game reads the place from SpawnPosition; Position alone leaves the unit at the map's origin.
+            config.SpawnPosition = new IVector2ScriptingValue(new WorldScriptingPosition(spot).BoxIl2CppObject().Pointer);
             if (veterancy > 0)
             {
                 config.VeterancyLevel = veterancy;
@@ -306,7 +476,47 @@ internal static class Garrison
             }
         }
 
+        Guard("buffs", ApplyBuffs);
         Report("after", Slots());
+    }
+
+    /// <summary>One log line when the picture changes: each side's headquarters, and where the placed units are.</summary>
+    private static void Watch(int tick)
+    {
+        var system = _system;
+        if (system == null)
+        {
+            return;
+        }
+
+        var all = AllEntities(system).GroupBy(e => e.Id).Select(g => g.First()).ToList();
+        var hqs = all.Where(e => e.Identifier.Contains("_hq_", StringComparison.OrdinalIgnoreCase))
+            .Select(e => $"{e.Identifier}#{e.Id} slot {e.Slot}").OrderBy(s => s).ToList();
+        var mine = new List<string>();
+        foreach (var (what, action) in Orders)
+        {
+            var ids = action?.EntityIds;
+            if (ids == null)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < ids.Count && i < 4; i++)
+            {
+                var id = ids[i];
+                var e = all.FirstOrDefault(x => x.Id == id);
+                mine.Add(e.Identifier == null ? $"#{id} gone" : $"#{id} slot {e.Slot} at ({e.X:0}, {e.Y:0})");
+            }
+        }
+
+        var bySlot = string.Join(", ", all.GroupBy(e => e.Slot).OrderBy(g => g.Key).Select(g => $"slot {g.Key}: {g.Count()}"));
+        var line = $"HQs [{string.Join("; ", hqs)}] mine [{string.Join("; ", mine)}] counts [{bySlot}]";
+        var key = $"{string.Join(";", hqs)}|{string.Join(";", mine.Select(m => m.Split(' ')[0] + (m.EndsWith("gone") ? "g" : "")))}";
+        if (key != _lastWatch || tick % 320 == 0)
+        {
+            _lastWatch = key;
+            Log($"watch, tick {tick}: {line}");
+        }
     }
 
     /// <summary>
@@ -440,6 +650,53 @@ internal static class Garrison
         return result;
     }
     // ---------- choosing what to place ----------
+
+    /// <summary>The buffs, upgrades and stratagems the game has loaded, by name, for the config.</summary>
+    private static void ListOthers(string folder, string when)
+    {
+        try
+        {
+            var text = new System.Text.StringBuilder();
+            text.AppendLine($"Buffs, upgrades and stratagems the game had loaded {when}. Written by {HelsreachPlugin.Name} {HelsreachPlugin.Version}.");
+            var counts = new List<string>();
+            foreach (var (title, type) in new[]
+                     {
+                         ("BUFFS", Il2CppType.Of<Assets.Code.Data.Buff.ComponentBasedBuffData>()),
+                         ("BUFF SETS", Il2CppType.Of<Assets.Code.Data.Buff.MultipleComponentBasedBuffData>()),
+                         ("UPGRADES", Il2CppType.Of<UpgradeData>()),
+                         ("STRATAGEMS", Il2CppType.Of<StratagemData>()),
+                     })
+            {
+                var found = Resources.FindObjectsOfTypeAll(type);
+                var names = new List<string>();
+                for (var i = 0; i < found.Length; i++)
+                {
+                    var one = found[i];
+                    if (one != null && !string.IsNullOrEmpty(one.name))
+                    {
+                        names.Add(one.name);
+                    }
+                }
+
+                names = names.Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+                text.AppendLine();
+                text.AppendLine($"{title} ({names.Count})");
+                foreach (var name in names)
+                {
+                    text.AppendLine(name);
+                }
+
+                counts.Add($"{names.Count} {title.ToLowerInvariant()}");
+            }
+
+            File.WriteAllText(Path.Combine(folder, "buffs_and_upgrades.txt"), text.ToString());
+            Log($"list: {string.Join(", ", counts)}; written to buffs_and_upgrades.txt beside the plugin.");
+        }
+        catch (Exception e)
+        {
+            Log("list: the buffs and upgrades could not be listed: " + e.GetType().Name + ": " + Short(e.Message));
+        }
+    }
 
     private static string? PickUnit()
     {
@@ -659,6 +916,7 @@ internal static class Garrison
             File.WriteAllText(Path.Combine(folder, "units_and_structures.txt"), text.ToString());
             var byFaction = string.Join(", ", units.GroupBy(u => u.Faction.ToString()).Select(g => g.Key + " " + g.Count()));
             Log($"list: {units.Count} units ({byFaction}) and {structures.Count} structures loaded {when}; written to units_and_structures.txt beside the plugin.");
+            ListOthers(folder, when);
         }
         catch (Exception e)
         {

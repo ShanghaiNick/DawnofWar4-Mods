@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.6";
+    public const string Version = "0.1.11";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -64,6 +64,10 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> ChampionName = null!;
     internal static ConfigEntry<int> ChampionModels = null!;
     internal static ConfigEntry<int> ChampionVeterancy = null!;
+    internal static ConfigEntry<float> SquadHealth = null!;
+    internal static ConfigEntry<string> SquadBuff = null!;
+    internal static ConfigEntry<float> ChampionHealth = null!;
+    internal static ConfigEntry<string> ChampionBuff = null!;
     internal static ConfigEntry<float> TestAutoStartDelay = null!;
     /// <summary>The card's description, with the film's credit under it when one is set.</summary>
     internal static string DescriptionText
@@ -151,6 +155,10 @@ public sealed class HelsreachPlugin : BasePlugin
         SquadNames = Config.Bind("Squad", "Names", "Artarion, Priamus, Nerovar, Cador, Bastilan", "The names of the squad's knights, separated by commas.");
         SquadVeterancy = Config.Bind("Squad", "Veterancy", 3, "The veterancy level the main squad starts with (0: none). Only this squad gets it.");
         SquadModels = Config.Bind("Squad", "Models", 5, "How many knights the squad has (0: the unit's own number).");
+        SquadHealth = Config.Bind("Squad", "HealthPercent", 200f, "The squad's health, in percent of the unit's own (100: unchanged). Only this squad gets it.");
+        SquadBuff = Config.Bind("Squad", "Buff", "", "A buff of the game switched on for the squad, by identifier (see buffs_and_upgrades.txt beside the plugin). Empty: none.");
+        ChampionHealth = Config.Bind("Champion", "HealthPercent", 400f, "The champion's health, in percent of the unit's own (100: unchanged).");
+        ChampionBuff = Config.Bind("Champion", "Buff", "", "A buff of the game switched on for the champion, by identifier. Empty: none.");
         ChampionUnit = Config.Bind("Champion", "Unit", "unit_spm_bladeguard_default", "The unit the Emperor's Champion is built on, by the game's identifier. Empty: no champion.");
         ChampionName = Config.Bind("Champion", "Name", "Bayard, the Emperor's Champion", "The champion's name.");
         ChampionModels = Config.Bind("Champion", "Models", 1, "How many models the champion's unit has. He fights alone.");
