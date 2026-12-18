@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.1";
+    public const string Version = "0.0.2";
     public const string CampaignId = "helsreach";
 
     internal static ManualLogSource Logger = null!;
@@ -34,6 +34,10 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> FactionTitle = null!;
     internal static ConfigEntry<string> Description = null!;
     internal static ConfigEntry<bool> ListCampaigns = null!;
+    internal static ConfigEntry<bool> HookList = null!;
+    internal static ConfigEntry<bool> HookBlock = null!;
+    internal static ConfigEntry<bool> HookText = null!;
+    internal static bool CanAddEntry;
 
     public override void Load()
     {
@@ -50,45 +54,50 @@ public sealed class HelsreachPlugin : BasePlugin
         ListCampaigns = Config.Bind("General", "ListCampaigns", true,
             "Write the game's campaigns and their missions to the BepInEx log once a session.");
 
+        HookList = Config.Bind("Hooks", "List", true, "Hook the campaign screen opening: log the campaigns and (with Block) add the entry.");
+        HookBlock = Config.Bind("Hooks", "Block", true, "Hook every way of starting a campaign, to stop the Helsreach entry from starting. The entry is only added when all of these are set.");
+        HookText = Config.Bind("Hooks", "Text", true, "Hook campaign selection, to give the entry its own title and description.");
+
         var harmony = new Harmony(Id);
-        var set = 0;
         var screen = typeof(CampaignSelectionViewModel);
-        var card = typeof(CampaignViewModel);
         var manager = typeof(CampaignManager);
+        var list = 0;
+        var block = 0;
+        var text = 0;
 
-        set += Patch(harmony, FindConstructor(screen, 7), nameof(Hooks.BeforeScreenBuilt), true, "screen constructor");
-        set += Patch(harmony, AccessTools.Method(screen, "OnPayloadReceived"), nameof(Hooks.BeforeScreenOpened), true, "screen opened");
-        set += Patch(harmony, FindConstructor(card, 4), nameof(Hooks.AfterCardBuilt), false, "card constructor");
-        set += Patch(harmony, AccessTools.Method(card, "HandleState"), nameof(Hooks.AfterCardState), false, "card state");
-        set += Patch(harmony, AccessTools.Method(screen, "OnCampaignSelected"), nameof(Hooks.AfterCampaignSelected), false, "campaign selected");
-        set += Patch(harmony, AccessTools.Method(screen, "RefreshSelectedCampaign"), nameof(Hooks.AfterCampaignRefreshed), false, "campaign refreshed");
-        set += Patch(harmony, AccessTools.Method(screen, "FinalizeSetCampaign"), nameof(Hooks.AfterCampaignRefreshed), false, "campaign set");
-
-        // Every way of starting the entry is stopped.
-        set += Patch(harmony, AccessTools.Method(screen, "TryStartCampaign"), nameof(Hooks.StopSelected), true, "start");
-        set += Patch(harmony, AccessTools.Method(screen, "StartSelectedCampaign"), nameof(Hooks.StopSelected), true, "start selected");
-        set += Patch(harmony, AccessTools.Method(screen, "ContinueSelectedCampaign"), nameof(Hooks.StopSelected), true, "continue selected");
-        set += Patch(harmony, AccessTools.Method(screen, "StartOrContinueCampaign"), nameof(Hooks.StopGiven), true, "start or continue");
-        set += Patch(harmony, AccessTools.Method(manager, "InitiateSingleplayerGame"), nameof(Hooks.StopInitiate), true, "initiate");
-        set += Patch(harmony, AccessTools.Method(manager, "HasNextCampaign"), nameof(Hooks.AfterHasNextCampaign), false, "next campaign");
-
-        Log.LogInfo($"[{Name}] {Version} loaded. {set} of 13 hooks set. Add the entry: {AddEntry.Value}.");
-    }
-
-    private static MethodBase? FindConstructor(Type type, int parameterCount)
-    {
-        foreach (var constructor in AccessTools.GetDeclaredConstructors(type))
+        // No constructor is hooked: on this game a constructor hook does not attach, and the game exits at startup.
+        if (HookList.Value)
         {
-            var parameters = constructor.GetParameters();
-            if (parameters.Length == parameterCount && parameters[0].ParameterType != typeof(IntPtr))
-            {
-                return constructor;
-            }
+            list += Patch(harmony, AccessTools.Method(screen, "OnPayloadReceived"), nameof(Hooks.BeforeScreenOpened), true, "screen opened");
         }
 
-        return null;
+        if (HookBlock.Value)
+        {
+            block += Patch(harmony, AccessTools.Method(screen, "TryStartCampaign"), nameof(Hooks.StopSelected), true, "start");
+            block += Patch(harmony, AccessTools.Method(screen, "StartSelectedCampaign"), nameof(Hooks.StopSelected), true, "start selected");
+            block += Patch(harmony, AccessTools.Method(screen, "ContinueSelectedCampaign"), nameof(Hooks.StopSelected), true, "continue selected");
+            block += Patch(harmony, AccessTools.Method(screen, "StartOrContinueCampaign"), nameof(Hooks.StopGiven), true, "start or continue");
+            block += Patch(harmony, AccessTools.Method(manager, "InitiateSingleplayerGame"), nameof(Hooks.StopInitiate), true, "initiate");
+            block += Patch(harmony, AccessTools.Method(manager, "HasNextCampaign"), nameof(Hooks.AfterHasNextCampaign), false, "next campaign");
+        }
+
+        if (HookText.Value)
+        {
+            text += Patch(harmony, AccessTools.Method(screen, "OnCampaignSelected"), nameof(Hooks.AfterCampaignSelected), false, "campaign selected");
+            text += Patch(harmony, AccessTools.Method(screen, "RefreshSelectedCampaign"), nameof(Hooks.AfterCampaignRefreshed), false, "campaign refreshed");
+            text += Patch(harmony, AccessTools.Method(screen, "FinalizeSetCampaign"), nameof(Hooks.AfterCampaignRefreshed), false, "campaign set");
+        }
+
+        CanAddEntry = AddEntry.Value && list == 1 && block == 6;
+        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 1, block {block} of 6, text {text} of 3. " +
+                    $"The entry will be added: {CanAddEntry}.");
     }
 
+    /// <summary>
+    /// Hooks one game method, after checking that it is safe to hook. A hook rewrites the first bytes of the
+    /// method's machine code. Very small methods can share one piece of code with unrelated methods, or be
+    /// too short to rewrite; hooking those breaks the game, so they are refused.
+    /// </summary>
     private int Patch(Harmony harmony, MethodBase? target, string hook, bool before, string what)
     {
         try
@@ -96,6 +105,13 @@ public sealed class HelsreachPlugin : BasePlugin
             if (target == null)
             {
                 Log.LogWarning($"[{Name}] hook not set ({what}): the game method was not found.");
+                return 0;
+            }
+
+            var reason = WhyUnsafe(target);
+            if (reason != null)
+            {
+                Log.LogWarning($"[{Name}] hook not set ({what}): {reason}");
                 return 0;
             }
 
@@ -116,6 +132,65 @@ public sealed class HelsreachPlugin : BasePlugin
             Log.LogError($"[{Name}] hook not set ({what}): {e.Message}");
             return 0;
         }
+    }
+
+    private static IntPtr CodeAddress(MethodBase method)
+    {
+        var field = Il2CppInterop.Common.Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(method);
+        if (field == null)
+        {
+            return IntPtr.Zero;
+        }
+
+        var methodInfo = (IntPtr)field.GetValue(null)!;
+        return methodInfo == IntPtr.Zero ? IntPtr.Zero : System.Runtime.InteropServices.Marshal.ReadIntPtr(methodInfo);
+    }
+
+    private static string? WhyUnsafe(MethodBase target)
+    {
+        var code = CodeAddress(target);
+        if (code == IntPtr.Zero)
+        {
+            return "the method has no machine code of its own.";
+        }
+
+        var first = System.Runtime.InteropServices.Marshal.ReadByte(code);
+        var second = System.Runtime.InteropServices.Marshal.ReadByte(code, 1);
+        if (first == 0xC3 || first == 0xC2 || first == 0xE9 || first == 0xEB || first == 0xCC ||
+            (first == 0xFF && second == 0x25) || (first == 0x48 && second == 0xFF))
+        {
+            return $"its code starts with a return or a jump (bytes {first:X2} {second:X2}), so it is too small or shared.";
+        }
+
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public |
+                                 BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        for (var type = target.DeclaringType; type != null && type != typeof(object); type = type.BaseType)
+        {
+            foreach (var other in type.GetMethods(all))
+            {
+                if (other == target || other.IsGenericMethod || other.IsAbstract)
+                {
+                    continue;
+                }
+
+                IntPtr otherCode;
+                try
+                {
+                    otherCode = CodeAddress(other);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (otherCode == code)
+                {
+                    return $"it shares its machine code with {type.Name}.{other.Name}.";
+                }
+            }
+        }
+
+        return null;
     }
 }
 
@@ -152,7 +227,7 @@ internal static class Hooks
             }
         }
 
-        if (!HelsreachPlugin.AddEntry.Value)
+        if (!HelsreachPlugin.CanAddEntry)
         {
             return;
         }
