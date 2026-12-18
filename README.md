@@ -44,3 +44,12 @@ These mods are written with AI assistance and say so on their Nexus Mods pages.
 
 Unofficial fan work. Not affiliated with or endorsed by Games Workshop, Deep Silver or KING Art Games.
 Warhammer 40,000 and Dawn of War are trademarks of their owners.
+
+## Helsreach campaign (work in progress)
+
+`Dow4Mods.Helsreach` adds a Helsreach entry to Campaign > New Campaign. Start Campaign begins a first cut:
+two of the game's own hive-city battles, in order. Its saves carry its own name and never replace another campaign's.
+
+The entry can show a film of your own: put an H.264 `.mp4` named `helsreach_preview.mp4` in the plugin's folder
+(`BepInEx/plugins/Dow4Mods.Helsreach`). No film is included here. Credit the one you add with `[Video] Credit` in the
+plugin's config file; the credit shows under the entry's description.

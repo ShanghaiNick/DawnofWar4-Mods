@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.9";
+    public const string Version = "0.0.10";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -41,6 +41,18 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<bool> HookPlayMission = null!;
     internal static ConfigEntry<bool> HookVideo = null!;
     internal static ConfigEntry<bool> AllowStart = null!;
+    internal static ConfigEntry<string> VideoCredit = null!;
+
+    /// <summary>The card's description, with the film's credit under it when one is set.</summary>
+    internal static string DescriptionText
+    {
+        get
+        {
+            var text = Description.Value ?? string.Empty;
+            var credit = (VideoCredit.Value ?? string.Empty).Trim();
+            return credit.Length == 0 ? text : text + "\n\nIntro film: " + credit;
+        }
+    }
     internal static ConfigEntry<string> Missions = null!;
     internal const string OldDescription = "Armageddon burns. The hive city of Helsreach must hold.\n\nThis campaign is being built. It cannot be started yet.";
     internal const string NewDescription = "Armageddon burns. The hive city of Helsreach must hold.\n\nA first cut: two hive-city battles. More to come.";
@@ -97,6 +109,9 @@ public sealed class HelsreachPlugin : BasePlugin
             "A video file in this plugin's folder, played on the Helsreach card in place of the copied campaign's video " +
             "(H.264 .mp4 or VP8 .webm). When there is no such file, the copied campaign's video plays.");
 
+        VideoCredit = Config.Bind("Video", "Credit", string.Empty,
+            "Who made the film in [Video] File, or where it comes from. Shown under the card's description. " +
+            "No film ships with this plugin: a film you add is yours to credit, and yours to have the right to use.");
         AllowStart = Config.Bind("Campaign", "AllowStart", true,
             "Let Start Campaign begin the Helsreach campaign. Its saves carry its own name and never replace another campaign's.");
         Missions = Config.Bind("Campaign", "Missions",
@@ -514,7 +529,7 @@ internal static class Hooks
 
         SetIfDifferent(card!.Title, HelsreachPlugin.Title.Value, value => card.Title = value);
         SetIfDifferent(card.FactionTitle, HelsreachPlugin.FactionTitle.Value, value => card.FactionTitle = value);
-        SetIfDifferent(card.CampaignDescription, HelsreachPlugin.Description.Value, value => card.CampaignDescription = value);
+        SetIfDifferent(card.CampaignDescription, HelsreachPlugin.DescriptionText, value => card.CampaignDescription = value);
     }
 
     private static void DressScreen(CampaignSelectionViewModel? screen, CampaignViewModel? selected)
@@ -705,6 +720,14 @@ internal static class Hooks
             {
                 _videoSaid = true;
                 Log($"video: playing '{HelsreachPlugin.PreviewVideoName}' on the Helsreach card.");
+                try
+                {
+                    Log($"video: sound: output={player.audioOutputMode} tracks={player.controlledAudioTrackCount} direct mute={player.GetDirectAudioMute(0)} direct volume={player.GetDirectAudioVolume(0)}.");
+                }
+                catch (Exception e)
+                {
+                    Log("video: the player's sound settings could not be read (" + e.GetType().Name + ").");
+                }
             }
 
             return;
