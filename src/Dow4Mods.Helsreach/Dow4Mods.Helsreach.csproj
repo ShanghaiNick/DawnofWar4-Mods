@@ -13,7 +13,8 @@
     <Reference Include="Dow4.ListWrapper"><HintPath>$(BepInExDir)\interop\Dow4.ListWrapper.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="KingArt.Utils.Public"><HintPath>$(BepInExDir)\interop\KingArt.Utils.Public.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="KingArt.Ui.Public"><HintPath>$(BepInExDir)\interop\KingArt.Ui.Public.dll</HintPath><Private>false</Private></Reference>
-   <Reference Include="Il2Cppmscorlib"><HintPath>$(BepInExDir)\interop\Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2CppSystem"><HintPath>$(BepInExDir)\interop\Il2CppSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2Cppmscorlib"><HintPath>$(BepInExDir)\interop\Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(BepInExDir)\interop\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>
