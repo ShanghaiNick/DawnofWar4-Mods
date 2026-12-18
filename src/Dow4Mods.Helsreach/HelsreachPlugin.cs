@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.7";
+    public const string Version = "0.0.8";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -204,7 +204,7 @@ internal static class Hooks
     private static bool _cardSeen;
     private static bool _cardsListed;
     private static bool _videoSaid;
-    private static IntPtr _ownVideoPlayer;
+    private static bool _handBackSaid;
     private static CampaignSelectionViewModel? _screen;
     private static bool _filterSaid;
     private static bool _textSaid;
@@ -372,6 +372,7 @@ internal static class Hooks
             }
 
             DressScreen(screen, selected);
+            ShowVideo(IsOurs(selected));
         }
         catch (Exception e)
         {
@@ -425,58 +426,40 @@ internal static class Hooks
 
     // ---------- the entry's own video ----------
 
+    private static KingArt.UI.DataBindingItems.InGameHud.MVVM.VideoPlayerBinding? _binding;
+    private static Il2CppSystem.Collections.Generic.List<SubtitlesParser.Classes.SubtitleItem>? _gameSubtitles;
+    private static bool _ownVideoOn;
+    private static bool _bindingSaid;
+
     /// <summary>
-    /// The menu's video player is about to load a campaign's video. When the Helsreach card is the selected one
-    /// and its own video file is in the plugin's folder, that file is played instead.
+    /// The menu's video player is about to load a campaign's video. The game only does this when the video
+    /// differs from the one before, so this is also where the player itself is found and kept.
     /// </summary>
     public static bool BeforeMovie(KingArt.UI.DataBindingItems.InGameHud.MVVM.VideoPlayerBinding __instance, ref Il2CppTask __result)
     {
         try
         {
-            var player = __instance?.VideoPlayer;
-            if (player == null)
+            if (__instance == null || __instance.VideoPlayer == null)
             {
                 return true;
             }
 
-            var ours = IsOurs(_screen?._selectedCampaign);
-            var file = ours ? HelsreachPlugin.PreviewVideoPath : null;
-            if (file == null)
+            _binding = __instance;
+            if (!_bindingSaid)
             {
-                if (_ownVideoPlayer != IntPtr.Zero && player.Pointer == _ownVideoPlayer)
-                {
-                    // Hand the player back to the game the way it was.
-                    _ownVideoPlayer = IntPtr.Zero;
-                    player.Stop();
-                    player.url = string.Empty;
-                    player.source = UnityEngine.Video.VideoSource.VideoClip;
-                }
-
-                if (ours && !_videoSaid)
-                {
-                    _videoSaid = true;
-                    Log($"video: no file '{HelsreachPlugin.PreviewVideoName}' in the plugin's folder, so the copied campaign's video plays. " +
-                        $"The game's name for that video: '{__instance!._sourceURL}'.");
-                }
-
-                return true;
+                _bindingSaid = true;
+                Log($"video: the menu's player is found. The game's name for the video it is loading: '{__instance._sourceURL}'.");
             }
 
-            if (!_videoSaid)
+            if (IsOurs(_screen?._selectedCampaign) && HelsreachPlugin.PreviewVideoPath != null)
             {
-                _videoSaid = true;
-                Log($"video: playing '{HelsreachPlugin.PreviewVideoName}' in place of the game's '{__instance!._sourceURL}'.");
+                ShowVideo(true);
+                __result = Il2CppTask.CompletedTask;
+                return false; // the game's own video is not loaded over ours
             }
 
-            player.Stop();
-            player.source = UnityEngine.Video.VideoSource.Url;
-            player.url = file;
-            player.isLooping = true;
-            player.Play();
-            _ownVideoPlayer = player.Pointer;
-            ClearSubtitles();
-            __result = Il2CppTask.CompletedTask;
-            return false;
+            ShowVideo(false);
+            return true;
         }
         catch (Exception e)
         {
@@ -485,18 +468,79 @@ internal static class Hooks
         }
     }
 
-    /// <summary>The copied campaign's subtitles do not belong to our video.</summary>
-    private static void ClearSubtitles()
+    /// <summary>Puts our file on the menu's player, or hands the player back to the game. Safe to call often.</summary>
+    private static void ShowVideo(bool ours)
     {
-        var controller = _screen?.VideoControllerViewModel;
-        if (controller == null)
+        var player = _binding?.VideoPlayer;
+        if (player == null)
+        {
+            return; // the player has not been seen yet; the next video load finds it
+        }
+
+        var file = ours ? HelsreachPlugin.PreviewVideoPath : null;
+        if (file != null)
+        {
+            if (_ownVideoOn && player.url == file)
+            {
+                return;
+            }
+
+            player.Stop();
+            player.source = UnityEngine.Video.VideoSource.Url;
+            player.url = file;
+            player.isLooping = true;
+            player.Play();
+            _ownVideoOn = true;
+
+            // The copied campaign's subtitles do not belong to our video. They are put aside, not thrown away.
+            var controller = _screen?.VideoControllerViewModel;
+            if (controller != null)
+            {
+                _gameSubtitles ??= controller._subtitles;
+                controller._subtitles = new Il2CppSystem.Collections.Generic.List<SubtitlesParser.Classes.SubtitleItem>();
+                controller.CurrentSubtitleText = string.Empty;
+                controller.SecondCurrentSubtitleText = string.Empty;
+            }
+
+            if (!_videoSaid)
+            {
+                _videoSaid = true;
+                Log($"video: playing '{HelsreachPlugin.PreviewVideoName}' on the Helsreach card.");
+            }
+
+            return;
+        }
+
+        if (ours && !_videoSaid)
+        {
+            _videoSaid = true;
+            Log($"video: no file '{HelsreachPlugin.PreviewVideoName}' in the plugin's folder, so the copied campaign's video plays.");
+        }
+
+        if (!_ownVideoOn)
         {
             return;
         }
 
-        controller._subtitles?.Clear();
-        controller.CurrentSubtitleText = string.Empty;
-        controller.SecondCurrentSubtitleText = string.Empty;
+        // Hand the player back the way it was: the game's last clip is still on it.
+        _ownVideoOn = false;
+        player.Stop();
+        player.url = string.Empty;
+        player.source = UnityEngine.Video.VideoSource.VideoClip;
+        player.isLooping = false;
+        player.Play();
+        var gameController = _screen?.VideoControllerViewModel;
+        if (gameController != null && _gameSubtitles != null)
+        {
+            gameController._subtitles = _gameSubtitles;
+        }
+
+        _gameSubtitles = null;
+        if (!_handBackSaid)
+        {
+            _handBackSaid = true;
+            Log("video: another campaign is selected; the player is handed back to the game.");
+        }
     }
 
     // ---------- off the Play Mission screen ----------
