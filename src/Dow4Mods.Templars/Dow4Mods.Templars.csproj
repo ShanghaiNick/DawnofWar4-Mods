@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Dow4Mods.Templars</AssemblyName>
+    <RootNamespace>Dow4Mods.Templars</RootNamespace>
+    <Version>0.1.0</Version>
+    <Description>Space Marines start in the Black Templars scheme. The Army Painter still changes it.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(BepInExDir)\interop\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="KingArt.BattleLib.Public"><HintPath>$(BepInExDir)\interop\KingArt.BattleLib.Public.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Dow4.UserProfile"><HintPath>$(BepInExDir)\interop\Dow4.UserProfile.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2Cppmscorlib"><HintPath>$(BepInExDir)\interop\Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
