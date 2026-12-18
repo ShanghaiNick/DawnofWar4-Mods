@@ -86,9 +86,31 @@ internal static class Registry
         record.Key = $"sf{record.StrikeForceId}/u{record.UnitId}";
         RosterByPointer[record.Pointer] = record;
         RosterByKey[record.Key] = record;
+
+        // A unit the player has not named takes a name from its faction's list. Heroes keep their own.
+        var faction = "unknown";
+        var human = false;
+        var owner = unit.PlayerOwner;
+        if (owner != null)
+        {
+            faction = owner.Faction.ToString();
+            human = owner.IsHuman;
+        }
+
+        if (NamesPlugin.DefaultNames.Value && human && !record.IsHero &&
+            NameStore.Get(record.Key, record.Identifier) == null)
+        {
+            var picked = NameLists.Pick(faction, record.Key);
+            if (picked.Length > 0)
+            {
+                NameStore.Set(record.Key, picked, record.Identifier);
+            }
+        }
+
         ApplyRoster(record);
         Diagnose($"roster unit: key={record.Key} type='{record.Identifier}' shown as '{record.DefaultName}' " +
-                 $"level={record.Level} hero={record.IsHero} strike force='{record.StrikeForceName}'");
+                 $"level={record.Level} hero={record.IsHero} faction={faction} human={human} " +
+                 $"strike force='{record.StrikeForceName}' name='{RosterName(record)}'");
     }
 
     public static void OnRosterUpdated(StrikeForceUnitViewModel view)

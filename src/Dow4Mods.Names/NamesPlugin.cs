@@ -21,12 +21,13 @@ public sealed class NamesPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.names";
     public const string Name = "Dow4Mods Names";
-    public const string Version = "0.1.0";
+    public const string Version = "0.1.1";
 
     internal static ManualLogSource Logger = null!;
     internal static ConfigEntry<string> ToggleKey = null!;
     internal static ConfigEntry<bool> BlockGameKeysWhileTyping = null!;
     internal static ConfigEntry<bool> CarryRosterNamesIntoBattle = null!;
+    internal static ConfigEntry<bool> DefaultNames = null!;
     internal static ConfigEntry<string> RosterFormat = null!;
     internal static ConfigEntry<string> TooltipFormat = null!;
     internal static ConfigEntry<bool> LogDiagnostics = null!;
@@ -42,6 +43,9 @@ public sealed class NamesPlugin : BasePlugin
         CarryRosterNamesIntoBattle = Config.Bind("Names", "CarryRosterNamesIntoBattle", true,
             "In a battle, give each unit the name of the roster unit of the same type, in roster order. " +
             "This is a guess: the game shows no link between the two. Turn it off if names land on the wrong unit.");
+        DefaultNames = Config.Bind("Names", "DefaultNames", true,
+            "Give your Crusade units a name from their faction's list until you name them yourself. " +
+            "The lists are in BepInEx/config/Dow4Mods.NameLists.txt and can be edited.");
         RosterFormat = Config.Bind("Names", "RosterFormat", "{name}",
             "How a named unit reads on the Crusade roster. {name} is your name, {unit} is the game's name.");
         TooltipFormat = Config.Bind("Names", "TooltipFormat", "{name} ({unit})",
@@ -59,6 +63,8 @@ public sealed class NamesPlugin : BasePlugin
             Log.LogError($"[{Name}] could not read the names file: {e.Message}");
         }
 
+        NameLists.Load(Path.Combine(Paths.ConfigPath, "Dow4Mods.NameLists.txt"));
+
         var harmony = new Harmony(Id);
         var patched = 0;
         patched += Patch(harmony, typeof(StrikeForceUnitViewModel), "Init", nameof(Patches.RosterInit));
@@ -68,7 +74,8 @@ public sealed class NamesPlugin : BasePlugin
         patched += Patch(harmony, typeof(UnitCardViewModel), "UpdateUnitCard", nameof(Patches.CardTouched));
 
         AddComponent<NamesWindow>();
-        Log.LogInfo($"[{Name}] {Version} loaded. {patched} of 5 hooks set, {NameStore.Count} names read. " +
+        Log.LogInfo($"[{Name}] {Version} loaded. {patched} of 5 hooks set, {NameStore.Count} names read, " +
+                    $"default names for {NameLists.FactionCount} factions. " +
                     $"Press {ToggleKey.Value} to name units.");
     }
 
