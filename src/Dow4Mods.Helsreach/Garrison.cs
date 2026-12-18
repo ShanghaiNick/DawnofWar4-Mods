@@ -98,6 +98,12 @@ internal static class Garrison
                     }
                     else if (now % 40 == 0)
                     {
+                        if (_proofAt > 0 && now >= _proofAt)
+                        {
+                            _proofAt = 0;
+                            Guard("call-in proof", CallInProof);
+                        }
+
                         Watch(now);
                     }
                 });
@@ -143,6 +149,7 @@ internal static class Garrison
             Place();
             _reportAt = now + 40;
             _watchUntil = HelsreachPlugin.GarrisonList.Value ? now + 2400 : 0;
+            _proofAt = string.IsNullOrWhiteSpace(HelsreachPlugin.CallInProof.Value) ? 0 : now + 320;
         });
     }
     /// <summary>Writes the mission's own script, as the game describes it, to a file beside the plugin.</summary>
@@ -228,6 +235,7 @@ internal static class Garrison
         }
 
         PlaceSquad(player.BattleSlotId, origin);
+        GiveCallIns(player.BattleSlotId);
 
         var unit = PickUnit();
         if (unit != null)
@@ -246,6 +254,76 @@ internal static class Garrison
             var spot = new Vector2D(origin.X - HelsreachPlugin.GarrisonOffset.Value, origin.Y + 4f);
             SpawnStructure(structure, owner.BattleSlotId, spot);
         }
+    }
+
+    // ---------- call-ins ----------
+
+    private static int _proofAt;
+    private static BattleSlotId _callInSlot;
+
+    private static void GiveCallIns(BattleSlotId slot)
+    {
+        if (!HelsreachPlugin.CallInsEnabled.Value)
+        {
+            return;
+        }
+
+        var wanted = (HelsreachPlugin.CallIns.Value ?? string.Empty).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        if (wanted.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var toggle = new ToggleStratagemsScriptingActionConfig();
+            toggle.BattleSlotId = slot;
+            toggle.Enable = true;
+            toggle.GetAction().Execute(null);
+            foreach (var one in wanted)
+            {
+                var status = new SetStratagemStatusScriptingActionConfig();
+                status.BattleSlotId = slot;
+                status.StratagemIdentifier = one;
+                status.Status = KingArt.BattleLib.Actors.Stratagem.StratagemActor.StratagemLockStatus.Visible;
+                status.GetAction().Execute(null);
+            }
+
+            _callInSlot = slot;
+            Log($"call-ins: switched on for slot {(int)slot} and made visible: {string.Join(", ", wanted)}. The game took the orders without an error.");
+        }
+        catch (Exception e)
+        {
+            Log($"call-ins: NOT given: {e.GetType().Name}: {Short(e.Message)}");
+        }
+    }
+
+    /// <summary>A test aid: one call-in fired at the enemy headquarters, to see it work without a click.</summary>
+    private static void CallInProof()
+    {
+        var which = (HelsreachPlugin.CallInProof.Value ?? string.Empty).Trim();
+        var system = _system;
+        if (which.Length == 0 || system == null)
+        {
+            return;
+        }
+
+        var target = AllEntities(system).FirstOrDefault(e => e.Identifier.Contains("_hq_", StringComparison.OrdinalIgnoreCase) && e.Slot != (int)_callInSlot);
+        if (target.Identifier == null)
+        {
+            Log("call-in proof: no enemy headquarters found to aim at.");
+            return;
+        }
+
+        var spot = new Vector2D(target.X, target.Y);
+        var config = new ExecuteStratagemScriptingActionConfig();
+        config.BattleSlot = _callInSlot;
+        config.StratagemIdentifier = which;
+        config.ForceExecute = true;
+        config.WithoutDelay = true;
+        config.Position = new IVector2ScriptingValue(new WorldScriptingPosition(spot).BoxIl2CppObject().Pointer);
+        config.GetAction().Execute(null);
+        Log($"call-in proof: '{which}' ordered at ({spot.X:0.0}, {spot.Y:0.0}), on {target.Identifier}#{target.Id}. The game took the order without an error.");
     }
 
     private static void SpawnUnit(string identifier, BattleSlotId slot, Vector2D spot)
@@ -309,7 +387,19 @@ internal static class Garrison
         }
 
         var unit = (HelsreachPlugin.SquadUnit.Value ?? string.Empty).Trim();
-        if (unit.Length > 0)
+        var knights = (HelsreachPlugin.SquadNames.Value ?? string.Empty).Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+        if (unit.Length > 0 && HelsreachPlugin.SquadSeparate.Value && knights.Count > 0)
+        {
+            // Every knight his own unit of one model, in a line, so each carries his own name and can fall alone.
+            for (var i = 0; i < knights.Count; i++)
+            {
+                var x = origin.X + (i - (knights.Count - 1) / 2f) * 2.5f;
+                SpawnOwn(unit, slot, new Vector2D(x, origin.Y - HelsreachPlugin.GarrisonOffset.Value),
+                    HelsreachPlugin.SquadVeterancy.Value, 1, knights[i],
+                    SquadGroupSuid, "Helsreach_SwordBrethren", HelsreachPlugin.SquadHealth.Value, HelsreachPlugin.SquadBuff.Value);
+            }
+        }
+        else if (unit.Length > 0)
         {
             SpawnOwn(unit, slot, new Vector2D(origin.X, origin.Y - HelsreachPlugin.GarrisonOffset.Value),
                 HelsreachPlugin.SquadVeterancy.Value, HelsreachPlugin.SquadModels.Value, HelsreachPlugin.SquadTitle.Value,
@@ -320,7 +410,7 @@ internal static class Garrison
         var champion = (HelsreachPlugin.ChampionUnit.Value ?? string.Empty).Trim();
         if (champion.Length > 0)
         {
-            SpawnOwn(champion, slot, new Vector2D(origin.X + 5f, origin.Y - HelsreachPlugin.GarrisonOffset.Value),
+            SpawnOwn(champion, slot, new Vector2D(origin.X, origin.Y - HelsreachPlugin.GarrisonOffset.Value - 3.5f),
                 HelsreachPlugin.ChampionVeterancy.Value, HelsreachPlugin.ChampionModels.Value, HelsreachPlugin.ChampionName.Value,
                 ChampionGroupSuid, "Helsreach_Champion", HelsreachPlugin.ChampionHealth.Value, HelsreachPlugin.ChampionBuff.Value);
         }
@@ -330,6 +420,73 @@ internal static class Garrison
     private const int SquadGroupSuid = 9_410_001;
     private const int ChampionGroupSuid = 9_410_002;
     private static readonly List<(string What, int Suid, float Health, string Buff)> Buffs = new();
+    private static readonly List<(SpawnUnitScriptingAction? Action, string Name, string Kind)> Named = new();
+    private static BattleSlotId _playerSlot;
+    private static System.Reflection.MethodInfo? _suggestName;
+    private static bool _suggestLooked;
+
+    /// <summary>Hands the names of our characters to the Names plugin, which writes them on the unit cards.</summary>
+    private static void GiveNames()
+    {
+        if (Named.Count == 0)
+        {
+            return;
+        }
+
+        if (!_suggestLooked)
+        {
+            _suggestLooked = true;
+            var names = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Dow4Mods.Names");
+            _suggestName = names?.GetType("Dow4Mods.Names.Registry")?.GetMethod("SuggestBattleName",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null,
+                new[] { typeof(int), typeof(string), typeof(string) }, null);
+        }
+
+        if (_suggestName == null)
+        {
+            Log("names: the Names plugin (0.1.4 or later) is not installed, so the knights keep the game's unit name.");
+            Named.Clear();
+            return;
+        }
+
+        var given = new List<string>();
+        // The mission's own heroes on the player's side take the names the campaign gives them.
+        try
+        {
+            var pairs = (HelsreachPlugin.HeroNames.Value ?? string.Empty).Split(';').Select(x => x.Split('=')).Where(x => x.Length == 2)
+                .ToDictionary(x => x[0].Trim(), x => x[1].Trim(), StringComparer.OrdinalIgnoreCase);
+            if (pairs.Count > 0 && _system != null)
+            {
+                foreach (var hero in AllEntities(_system).Where(e => e.Slot == (int)_playerSlot && pairs.ContainsKey(e.Identifier)).GroupBy(e => e.Id).Select(g => g.First()))
+                {
+                    var shown = _suggestName.Invoke(null, new object[] { hero.Id, pairs[hero.Identifier], string.Empty }) as string;
+                    given.Add($"#{hero.Id} '{shown}'");
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Log($"names: the heroes could not be renamed: {e.GetType().Name}: {Short(e.Message)}");
+        }
+
+        foreach (var (action, name, kind) in Named)
+        {
+            var ids = action?.EntityIds;
+            if (ids == null)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < ids.Count && i < 4; i++)
+            {
+                var shown = _suggestName.Invoke(null, new object[] { ids[i], name, kind }) as string;
+                given.Add($"#{ids[i]} '{shown}'");
+            }
+        }
+
+        Log($"names: {given.Count} given to the Names plugin: {string.Join(", ", given)}.");
+        Named.Clear();
+    }
 
     /// <summary>A script group of our own, so that buffs reach these units and no others. False when it could not be made.</summary>
     private static bool MakeGroup(int suid, string name)
@@ -420,7 +577,10 @@ internal static class Garrison
                 var groups = new Il2CppSystem.Collections.Generic.List<int>();
                 groups.Add(groupSuid);
                 config.ScriptGroupSUIDs = groups;
-                Buffs.Add((what, groupSuid, health, buff ?? string.Empty));
+                if (!Buffs.Any(b => b.Suid == groupSuid))
+                {
+                    Buffs.Add((groupName, groupSuid, health, buff ?? string.Empty));
+                }
             }
 
             config.UnitIdentifier = identifier;
@@ -441,6 +601,8 @@ internal static class Garrison
 
             var action = config.GetAction();
             action.Execute(null);
+            Named.Add((action.TryCast<SpawnUnitScriptingAction>(), what, groupSuid == SquadGroupSuid && HelsreachPlugin.SquadSeparate.Value ? (HelsreachPlugin.SquadKind.Value ?? string.Empty) : string.Empty));
+            _playerSlot = slot;
             Orders.Add(($"{what} ('{identifier}')", action.TryCast<SpawnUnitScriptingAction>()));
             Log($"squad: {what} ('{identifier}') asked for at ({spot.X:0.0}, {spot.Y:0.0}) for the player, veterancy {veterancy}, models {models}. The game took the order without an error.");
         }
@@ -477,6 +639,8 @@ internal static class Garrison
         }
 
         Guard("buffs", ApplyBuffs);
+        Guard("names", GiveNames);
+        Guard("model parts", DumpModels);
         Report("after", Slots());
     }
 
@@ -696,6 +860,82 @@ internal static class Garrison
         {
             Log("list: the buffs and upgrades could not be listed: " + e.GetType().Name + ": " + Short(e.Message));
         }
+    }
+
+    /// <summary>A test aid: the meshes, bones and materials of the models whose name holds one of the wanted words.</summary>
+    private static void DumpModels()
+    {
+        var words = (HelsreachPlugin.ModelWords.Value ?? string.Empty).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        if (words.Count == 0)
+        {
+            return;
+        }
+
+        static string Where(Transform? at)
+        {
+            var parts = new List<string>();
+            for (var depth = 0; at != null && depth < 14; depth++)
+            {
+                parts.Add(at.name);
+                at = at.parent;
+            }
+
+            parts.Reverse();
+            return string.Join("/", parts);
+        }
+
+        var text = new System.Text.StringBuilder();
+        text.AppendLine($"Model parts on the map whose name holds one of: {string.Join(", ", words)}. Written by {HelsreachPlugin.Name} {HelsreachPlugin.Version}.");
+        text.AppendLine("kind | where | mesh | bones | root bone | materials | shown");
+        var lines = 0;
+        var skinned = Resources.FindObjectsOfTypeAll(Il2CppType.Of<SkinnedMeshRenderer>());
+        for (var i = 0; i < skinned.Length && lines < 4000; i++)
+        {
+            var one = skinned[i]?.TryCast<SkinnedMeshRenderer>();
+            if (one == null)
+            {
+                continue;
+            }
+
+            var where = Where(one.transform);
+            if (!words.Any(word => where.Contains(word, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var materials = one.sharedMaterials;
+            var names = new List<string>();
+            for (var m = 0; materials != null && m < materials.Length && m < 6; m++)
+            {
+                names.Add(materials[m] != null ? materials[m].name : "none");
+            }
+
+            text.AppendLine($"skinned | {where} | {(one.sharedMesh != null ? one.sharedMesh.name : "none")} | {(one.bones != null ? one.bones.Length : 0)} | {(one.rootBone != null ? one.rootBone.name : "none")} | {string.Join(",", names)} | {one.gameObject.activeInHierarchy}");
+            lines++;
+        }
+
+        var fixedMeshes = Resources.FindObjectsOfTypeAll(Il2CppType.Of<MeshFilter>());
+        for (var i = 0; i < fixedMeshes.Length && lines < 8000; i++)
+        {
+            var one = fixedMeshes[i]?.TryCast<MeshFilter>();
+            if (one == null)
+            {
+                continue;
+            }
+
+            var where = Where(one.transform);
+            if (!words.Any(word => where.Contains(word, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            text.AppendLine($"fixed | {where} | {(one.sharedMesh != null ? one.sharedMesh.name : "none")} | 0 | none | | {one.gameObject.activeInHierarchy}");
+            lines++;
+        }
+
+        var folder = Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location) ?? ".";
+        File.WriteAllText(Path.Combine(folder, "model_parts.txt"), text.ToString());
+        Log($"model parts: {lines} lines written to model_parts.txt beside the plugin ({skinned.Length} skinned and {fixedMeshes.Length} fixed meshes looked at).");
     }
 
     private static string? PickUnit()

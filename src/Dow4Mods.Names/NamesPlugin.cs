@@ -21,7 +21,7 @@ public sealed class NamesPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.names";
     public const string Name = "Dow4Mods Names";
-    public const string Version = "0.1.2";
+    public const string Version = "0.1.4";
 
     internal static ManualLogSource Logger = null!;
     internal static ConfigEntry<string> ToggleKey = null!;

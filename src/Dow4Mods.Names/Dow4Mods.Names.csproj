@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Dow4Mods.Names</AssemblyName>
     <RootNamespace>Dow4Mods.Names</RootNamespace>
-    <Version>0.1.2</Version>
+    <Version>0.1.4</Version>
     <Description>Name your units. Names are kept in a text file in the BepInEx config folder.</Description>
     <!-- CS0436: our NullableAttributes.cs deliberately shadows a same-named type in a game reference assembly. -->
     <NoWarn>$(NoWarn);CS0436</NoWarn>

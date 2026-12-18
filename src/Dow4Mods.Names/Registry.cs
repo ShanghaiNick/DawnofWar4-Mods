@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Assets.Code.Crusades.Model;
 using KingArt.UI.DataBindingItems.Crusades;
@@ -47,6 +47,8 @@ internal static class Registry
     private static readonly List<UnitCardModuleViewModel> Modules = new();
     private static readonly Dictionary<int, string> BattleNames = new();
     private static readonly HashSet<string> ClaimedRosterKeys = new(StringComparer.Ordinal);
+    private static readonly Dictionary<int, string> SuggestedNames = new();
+    private static readonly Dictionary<int, string> SuggestedUnitTitles = new();
     private static float _lastModuleInit = -1000f;
     private static int _stamp;
     private static int _diagnosticLines;
@@ -171,6 +173,8 @@ internal static class Registry
             Modules.Clear();
             BattleByEntity.Clear();
             BattleNames.Clear();
+            SuggestedNames.Clear();
+            SuggestedUnitTitles.Clear();
             ClaimedRosterKeys.Clear();
             Diagnose("new battle interface: battle names cleared");
         }
@@ -212,8 +216,50 @@ internal static class Registry
         }
     }
 
+    /// <summary>
+    /// For another plugin (a campaign that places its own characters in a mission): the name of the unit with
+    /// this entity id, until the player types another. Returns the name as the card will show it.
+    /// </summary>
+    /// <summary>
+    /// As above, and the campaign also says what kind of unit this is ("Sword Brother") in place of the game's
+    /// own unit name. An empty kind shows the name alone.
+    /// </summary>
+    public static string SuggestBattleName(int entityId, string name, string unitTitle)
+    {
+        SuggestedUnitTitles[entityId] = NameStore.Clean(unitTitle);
+        return SuggestBattleName(entityId, name);
+    }
+
+    public static string SuggestBattleName(int entityId, string name)
+    {
+        name = NameStore.Clean(name);
+        if (name.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        SuggestedNames[entityId] = name;
+        if (BattleByEntity.TryGetValue(entityId, out var unit))
+        {
+            ApplyBattle(unit);
+            return unit.Applied;
+        }
+
+        return name;
+    }
+
     public static string BattleName(BattleUnit unit)
     {
+        if (BattleNames.TryGetValue(unit.EntityId, out var typed))
+        {
+            return typed;
+        }
+
+        if (SuggestedNames.TryGetValue(unit.EntityId, out var suggested))
+        {
+            return suggested;
+        }
+
         if (unit.RosterKey != null)
         {
             return NameStore.Get(unit.RosterKey, unit.Identifier) ?? string.Empty;
@@ -225,6 +271,22 @@ internal static class Registry
     public static void SetBattleName(BattleUnit unit, string name)
     {
         name = NameStore.Clean(name);
+        if (SuggestedNames.ContainsKey(unit.EntityId))
+        {
+            // A unit a campaign named: the player's own name for it lives for this battle.
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                BattleNames.Remove(unit.EntityId);
+            }
+            else
+            {
+                BattleNames[unit.EntityId] = name;
+            }
+
+            ApplyBattle(unit);
+            return;
+        }
+
         if (unit.RosterKey != null && RosterByKey.TryGetValue(unit.RosterKey, out var rosterUnit))
         {
             SetRosterName(rosterUnit, name); // also re-applies this card
@@ -326,7 +388,8 @@ internal static class Registry
         var name = BattleName(unit).Trim();
         var wanted = name.Length == 0
             ? unit.DefaultTitle
-            : Format(NamesPlugin.TooltipFormat.Value, name, unit.DefaultTitle);
+            : Format(NamesPlugin.TooltipFormat.Value, name,
+                SuggestedUnitTitles.TryGetValue(unit.EntityId, out var kind) ? kind : unit.DefaultTitle);
         if (current != wanted)
         {
             unit.View.ToolTipTitle = wanted;

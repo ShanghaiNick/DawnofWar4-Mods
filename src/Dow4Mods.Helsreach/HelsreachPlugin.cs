@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.11";
+    public const string Version = "0.1.15";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -58,6 +58,13 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> SquadUnit = null!;
     internal static ConfigEntry<string> SquadTitle = null!;
     internal static ConfigEntry<string> SquadNames = null!;
+    internal static ConfigEntry<bool> SquadSeparate = null!;
+    internal static ConfigEntry<string> ModelWords = null!;
+    internal static ConfigEntry<string> SquadKind = null!;
+    internal static ConfigEntry<string> HeroNames = null!;
+    internal static ConfigEntry<bool> CallInsEnabled = null!;
+    internal static ConfigEntry<string> CallIns = null!;
+    internal static ConfigEntry<string> CallInProof = null!;
     internal static ConfigEntry<int> SquadVeterancy = null!;
     internal static ConfigEntry<int> SquadModels = null!;
     internal static ConfigEntry<string> ChampionUnit = null!;
@@ -153,6 +160,13 @@ public sealed class HelsreachPlugin : BasePlugin
         SquadUnit = Config.Bind("Squad", "Unit", "unit_spm_bladeguard_default", "The unit the main squad is built on, by the game's identifier.");
         SquadTitle = Config.Bind("Squad", "Title", "Sword Brethren", "What the main squad is called.");
         SquadNames = Config.Bind("Squad", "Names", "Artarion, Priamus, Nerovar, Cador, Bastilan", "The names of the squad's knights, separated by commas.");
+        ModelWords = Config.Bind("Test", "ModelParts", "", "A test aid: words separated by commas (for example chaplain,lion,bladeguard). The parts of every model on the map whose name holds one of them are written to model_parts.txt beside the plugin. Empty: off.");
+        SquadKind = Config.Bind("Squad", "Kind", "Sword Brother", "What a knight of the squad is called after his name on the unit card, in place of the game's unit name.");
+        HeroNames = Config.Bind("Heroes", "Names", "unit_spm_chaplainuniq_default=Reclusiarch Grimaldus", "New names for the mission's own heroes on the player's side: unit identifier=name, pairs separated by semicolons. Needs the Names plugin.");
+        CallInsEnabled = Config.Bind("CallIns", "Enabled", true, "Give the player the call-ins below in Helsreach missions (the game calls them stratagems).");
+        CallIns = Config.Bind("CallIns", "Stratagems", "strat_spm_attack_bombingrun, strat_spm_attack_orbitalbeam", "The call-ins, by the game's identifiers, separated by commas: the bombing run and the strike from orbit. See buffs_and_upgrades.txt beside the plugin for the others.");
+        CallInProof = Config.Bind("Test", "CallInProof", "", "A test aid: the identifier of one call-in to fire once at the enemy headquarters, 20 seconds after the garrison is placed. Empty: off.");
+        SquadSeparate = Config.Bind("Squad", "Separate", true, "true: every knight is his own unit of one model and carries his own name (needs the Names plugin to show it). false: one unit of [Squad] Models knights, called by [Squad] Title.");
         SquadVeterancy = Config.Bind("Squad", "Veterancy", 3, "The veterancy level the main squad starts with (0: none). Only this squad gets it.");
         SquadModels = Config.Bind("Squad", "Models", 5, "How many knights the squad has (0: the unit's own number).");
         SquadHealth = Config.Bind("Squad", "HealthPercent", 200f, "The squad's health, in percent of the unit's own (100: unchanged). Only this squad gets it.");
