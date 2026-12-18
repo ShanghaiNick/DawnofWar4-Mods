@@ -1,0 +1,13 @@
+# build output
+bin/
+obj/
+*.user
+.vs/
+.idea/
+
+# machine-specific settings: never commit
+local.props
+
+# logs and scratch
+*.log
+/scratch/
