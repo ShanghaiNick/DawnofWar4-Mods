@@ -59,6 +59,11 @@ internal static class Garrison
                      && Wanted(_scenario);
             Log($"mission script set up: scenario '{_scenario}', campaign '{campaign}'. Garrison will be placed: {_armed}.");
             LogSlots();
+            if (campaign == HelsreachPlugin.CampaignId)
+            {
+                Guard("tutorial films", () => MarkTutorialsSeen(battlePlanConfig));
+            }
+
             DumpScript(battlePlanConfig);
             DumpOutcomes(scenarioConfig);
         });
@@ -244,9 +249,10 @@ internal static class Garrison
         }
 
         PlaceSquad(player.BattleSlotId, origin);
+        PlaceTrials(player.BattleSlotId, origin);
         _pictureOf = origin;
         var chapter = HelsreachPlugin.ChapterGarrisons.Value ? Chapters.For(_scenario) : null;
-        GiveCallIns(player.BattleSlotId, chapter?.CallIns);
+        GiveCallIns(player.BattleSlotId, WithTitanCallIns(chapter));
         if (chapter != null && (chapter.Units.Length > 0 || chapter.Structures.Length > 0))
         {
             PlaceLine(chapter, owner.BattleSlotId, player, origin, slots);
@@ -279,6 +285,28 @@ internal static class Garrison
     private static Vector2D? _pictureOf;
     private static Vector2D? _pictureOfLine;
 
+    /// <summary>Close pictures of the Reclusiarch from four sides (a test aid).</summary>
+    internal static void HeroPictures(string tag)
+    {
+        var hero = Regalia.Entity >= 0 ? WhereIs(ReclusiarchGroupSuid, Regalia.Entity) : null;
+        if (!hero.HasValue)
+        {
+            return;
+        }
+
+        var folder = Path.Combine(Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location) ?? ".", "pictures");
+        Directory.CreateDirectory(folder);
+        var ground = Regalia.Ground;
+        var at = new Vector3(hero.Value.X, ground + 1.5f, -hero.Value.Y);
+        Lens.Ask(at, Path.Combine(folder, "reclusiarch_" + tag + "_a.png"), 4.2f, 2.6f, 0f);
+        Lens.Ask(at, Path.Combine(folder, "reclusiarch_" + tag + "_b.png"), 4.2f, 2.6f, 180f);
+        Lens.Ask(at, Path.Combine(folder, "reclusiarch_" + tag + "_c.png"), 4.2f, 2.6f, 90f);
+        Lens.Ask(at, Path.Combine(folder, "reclusiarch_" + tag + "_d.png"), 4.2f, 2.6f, 270f);
+        var head = new Vector3(hero.Value.X, ground + 2.5f, -hero.Value.Y);
+        Lens.Ask(head, Path.Combine(folder, "reclusiarch_" + tag + "_e.png"), 2.0f, 0.9f, 180f);
+        Lens.Ask(head, Path.Combine(folder, "reclusiarch_" + tag + "_f.png"), 2.0f, 0.9f, 135f);
+    }
+
     /// <summary>The test aid of [Test] Pictures: close pictures of the squad and of the allied line.</summary>
     private static void TakePictures()
     {
@@ -291,22 +319,15 @@ internal static class Garrison
         Directory.CreateDirectory(folder);
         var name = string.Concat(_scenario.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_'));
         // A unit at (X, Y) on the map stands at (X, height, -Y) in the world.
-        var squad = new Vector3(_pictureOf.Value.X, 0f, -_pictureOf.Value.Y);
+        var squad = new Vector3(_pictureOf.Value.X, Regalia.Ground, -_pictureOf.Value.Y);
         Lens.Ask(squad, Path.Combine(folder, name + "_squad_close.png"), 8f, 8f);
         Lens.Ask(squad, Path.Combine(folder, name + "_squad_wide.png"), 30f, 24f);
-        var hero = Regalia.Entity >= 0 ? WhereIs(ReclusiarchGroupSuid, Regalia.Entity) : null;
-        if (hero.HasValue)
-        {
-            var at = new Vector3(hero.Value.X, 0f, -hero.Value.Y);
-            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_a.png"), 3.2f, 3.2f, 0f);
-            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_b.png"), 3.2f, 3.2f, 180f);
-            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_c.png"), 3.2f, 3.2f, 90f);
-            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_d.png"), 3.2f, 3.2f, 270f);
-        }
+        HeroPictures("0");
+        Guard("trials", ReportTrials);
 
         if (_pictureOfLine.HasValue)
         {
-            var line = new Vector3(_pictureOfLine.Value.X, 0f, -_pictureOfLine.Value.Y);
+            var line = new Vector3(_pictureOfLine.Value.X, Regalia.Ground, -_pictureOfLine.Value.Y);
             Lens.Ask(line, Path.Combine(folder, name + "_line.png"), 38f, 30f);
         }
     }
@@ -364,6 +385,22 @@ internal static class Garrison
             SpawnStructure(chapter.Structures[i], owner, new Vector2D(origin.X + dx * (forward + 9f) + px * across, origin.Y + dy * (forward + 9f) + py * across));
         }
 
+        if (chapter.Titans.Length > 0 && HelsreachPlugin.GodMachines.Value)
+        {
+            // Titans stand on the flanks of the line, well clear of it: first to the right, the next to the left.
+            var here = chapter.Titans.Where(KnownUnit).ToList();
+            var half = Math.Max(0, chapter.Units.Length - 1) / 2f * 7f;
+            for (var i = 0; i < here.Count; i++)
+            {
+                var across = (i % 2 == 0 ? 1f : -1f) * (half + 20f + (i / 2) * 24f);
+                SpawnUnit(here[i], owner, new Vector2D(origin.X + dx * forward + px * across, origin.Y + dy * forward + py * across));
+            }
+
+            Log(here.Count > 0
+                ? $"garrison: god-machines: {string.Join(", ", here)} asked for on the flanks of the line, for slot {(int)owner}."
+                : $"garrison: god-machines: none of {string.Join(", ", chapter.Titans)} is in this game (the God Machines mod adds them); the line stands without them.");
+        }
+
         _pictureOfLine = new Vector2D(origin.X + dx * (forward + 4f), origin.Y + dy * (forward + 4f));
         Log($"garrison: chapter '{chapter.Title}': {chapter.Units.Length} allied units and {chapter.Structures.Length} emplacements asked for, for slot {(int)owner}.");
     }
@@ -373,6 +410,46 @@ internal static class Garrison
     private static int _proofAt;
     private static int _picturesAt;
     private static BattleSlotId _callInSlot;
+
+    private static bool KnownUnit(string identifier) =>
+        Units().Any(u => string.Equals(u.Identifier, identifier, StringComparison.OrdinalIgnoreCase));
+
+    private static bool KnownStratagem(string identifier)
+    {
+        var found = Resources.FindObjectsOfTypeAll(Il2CppType.Of<StratagemData>());
+        for (var i = 0; i < found.Length; i++)
+        {
+            var one = found[i];
+            if (one != null && string.Equals(one.name, identifier, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The chapter's call-ins, with the Titan call-ins of the God Machines mod added when that mod is installed.</summary>
+    private static string[]? WithTitanCallIns(Chapter? chapter)
+    {
+        if (chapter == null || chapter.TitanCallIns.Length == 0 || !HelsreachPlugin.GodMachines.Value)
+        {
+            return chapter?.CallIns;
+        }
+
+        var extra = chapter.TitanCallIns.Where(KnownStratagem).ToList();
+        if (extra.Count == 0)
+        {
+            Log($"call-ins: none of {string.Join(", ", chapter.TitanCallIns)} is in this game (the God Machines mod adds them).");
+            return chapter.CallIns;
+        }
+
+        var own = chapter.CallIns.Length > 0
+            ? chapter.CallIns.ToList()
+            : (HelsreachPlugin.CallIns.Value ?? string.Empty).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        own.AddRange(extra);
+        return own.ToArray();
+    }
 
     private static void GiveCallIns(BattleSlotId slot, string[]? ofChapter = null)
     {
@@ -537,8 +614,63 @@ internal static class Garrison
             _reclusiarchAt = new Vector2D(origin.X + 4f, origin.Y - HelsreachPlugin.GarrisonOffset.Value - 3.5f);
             SpawnOwn(reclusiarch, slot, _reclusiarchAt.Value,
                 HelsreachPlugin.GrimaldusVeterancy.Value, 1, HelsreachPlugin.GrimaldusName.Value,
-                ReclusiarchGroupSuid, "Helsreach_Reclusiarch", HelsreachPlugin.GrimaldusHealth.Value, HelsreachPlugin.GrimaldusBuff.Value);
+                ReclusiarchGroupSuid, "Helsreach_Reclusiarch", HelsreachPlugin.GrimaldusHealth.Value, HelsreachPlugin.GrimaldusBuff.Value,
+                (HelsreachPlugin.GrimaldusUnitModel.Value ?? string.Empty).Trim());
         }
+    }
+
+    private const int TrialGroupSuid = 9_410_100;
+    private static readonly List<(string What, int Suid, Vector2D At)> TrialList = new();
+
+    /// <summary>The test aid of [Test] Trials: units placed behind the squad so their models can be looked at.</summary>
+    private static void PlaceTrials(BattleSlotId slot, Vector2D origin)
+    {
+        TrialList.Clear();
+        var entries = (HelsreachPlugin.Trials.Value ?? string.Empty).Split(';').Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
+        for (var i = 0; i < entries.Count && i < 8; i++)
+        {
+            var parts = entries[i].Split(':').Select(x => x.Trim()).ToArray();
+            var model = parts.Length > 1 ? parts[1] : string.Empty;
+            var count = parts.Length > 2 && int.TryParse(parts[2], out var n) ? n : 0;
+            var spot = new Vector2D(origin.X + (i - (entries.Count - 1) / 2f) * 7f, origin.Y - HelsreachPlugin.GarrisonOffset.Value - 10f);
+            var suid = TrialGroupSuid + i;
+            SpawnOwn(parts[0], slot, spot, 0, count, $"Trial {i + 1}", suid, $"Helsreach_Trial{i + 1}", 0f, string.Empty, model);
+            TrialList.Add(($"trial {i + 1}: '{parts[0]}'{(model.Length > 0 ? " model '" + model + "'" : string.Empty)}{(count > 0 ? " count " + count : string.Empty)}", suid, spot));
+        }
+    }
+
+    private static void ReportTrials()
+    {
+        if (TrialList.Count == 0)
+        {
+            return;
+        }
+
+        var text = new StringBuilder();
+        text.AppendLine($"Trial units and the models that appeared for them. Written by {HelsreachPlugin.Name} {HelsreachPlugin.Version}.");
+        var folder = Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location) ?? ".";
+        var pictures = Path.Combine(folder, "pictures");
+        Directory.CreateDirectory(pictures);
+        for (var i = 0; i < TrialList.Count; i++)
+        {
+            var (what, suid, at) = TrialList[i];
+            var members = GroupMembers(suid);
+            var where = string.Join(", ", members.Select(m => $"#{m.Id} ({m.X:0.0}, {m.Y:0.0})"));
+            var spot = members.Count > 0 ? new Vector3(members.Average(m => m.X), 0f, -members.Average(m => m.Y)) : new Vector3(at.X, 0f, -at.Y);
+            var near = Regalia.Near(spot, 3.5f, false);
+            Log($"{what}: {members.Count} entities in its group: {where}. Models there: {near}");
+            text.AppendLine();
+            text.AppendLine($"=== {what}: {members.Count} entities: {where}");
+            text.Append(Regalia.Near(spot, 3.5f, true));
+            if (HelsreachPlugin.Pictures.Value)
+            {
+                var look = new Vector3(spot.x, 0.9f, spot.z);
+                Lens.Ask(look, Path.Combine(pictures, $"trial_{i + 1}_a.png"), 4.2f, 3.0f, 0f);
+                Lens.Ask(look, Path.Combine(pictures, $"trial_{i + 1}_b.png"), 4.2f, 3.0f, 180f);
+            }
+        }
+
+        File.WriteAllText(Path.Combine(folder, "trials.txt"), text.ToString());
     }
 
     internal const int ReclusiarchGroupSuid = 9_410_003;
@@ -733,7 +865,7 @@ internal static class Garrison
     }
 
     private static void SpawnOwn(string identifier, BattleSlotId slot, Vector2D spot, int veterancy, int models, string what,
-        int groupSuid, string groupName, float health, string buff)
+        int groupSuid, string groupName, float health, string buff, string model = "")
     {
         try
         {
@@ -773,6 +905,11 @@ internal static class Garrison
             if (models > 0)
             {
                 config.ModelCount = models;
+            }
+
+            if (model.Length > 0)
+            {
+                config.ModelIdentifier = model;
             }
 
             var action = config.GetAction();
@@ -1541,6 +1678,48 @@ internal static class Garrison
         return line.Length > 300 ? line.Substring(0, 300) : line;
     }
 
+    /// <summary>
+    /// Some of the game's missions open with a tutorial film that stops the battle until it is closed, unless the
+    /// campaign already carries the flag that says it was seen. In Helsreach those flags are set at mission start.
+    /// </summary>
+    private static void MarkTutorialsSeen(BattlePlanConfig? plan)
+    {
+        var flags = (HelsreachPlugin.SeenTutorials.Value ?? string.Empty).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        if (flags.RemoveAll(x => string.Equals(x, "auto", StringComparison.OrdinalIgnoreCase)) > 0 && plan != null)
+        {
+            // Every tutorial flag this mission's own script asks about or sets.
+            var text = plan.CreateDump() ?? string.Empty;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\"(?:CampaignFlagIdentifier|FlagIdentifier)\":\\s*\"(tutorial_[^\"]+)\""))
+            {
+                if (!flags.Contains(m.Groups[1].Value))
+                {
+                    flags.Add(m.Groups[1].Value);
+                }
+            }
+        }
+
+        var done = new List<string>();
+        foreach (var flag in flags)
+        {
+            try
+            {
+                var config = new KingArt.BattleLib.Public.BattlePlan.Actions.Instant.InstantActions.SetCampaignFlagScriptingActionConfig();
+                config.FlagIdentifier = flag;
+                config.GetAction().Execute(null);
+                done.Add(flag);
+            }
+            catch (Exception e)
+            {
+                Log($"tutorial films: the flag '{flag}' was NOT set: {e.GetType().Name}: {Short(e.Message)}");
+            }
+        }
+
+        if (done.Count > 0)
+        {
+            Log($"tutorial films: marked as seen for this campaign: {string.Join(", ", done)}. The game took the orders without an error.");
+        }
+    }
+
     private static void Guard(string where, Action action)
     {
         try
@@ -1574,10 +1753,72 @@ public sealed class TestRunner : MonoBehaviour
     {
     }
 
+    private float _tuneLook;
+    private DateTime _configStamp;
+    private float _tunePictureAt = -1f;
+    private int _tuneCount;
+
+    /// <summary>
+    /// A test aid, with [Test] Pictures on: when the config file is saved while a mission runs, it is read again,
+    /// the Reclusiarch's gear is put on anew and fresh pictures of him are taken. No restart needed to tune him.
+    /// </summary>
+    private void Tune()
+    {
+        if (!HelsreachPlugin.Pictures.Value || Regalia.Entity < 0)
+        {
+            return;
+        }
+
+        var now = Time.realtimeSinceStartup;
+        if (_tunePictureAt > 0f && now >= _tunePictureAt)
+        {
+            _tunePictureAt = -1f;
+            Garrison.HeroPictures(_tuneCount.ToString());
+        }
+
+        if (now < _tuneLook)
+        {
+            return;
+        }
+
+        _tuneLook = now + 1f;
+        try
+        {
+            var file = HelsreachPlugin.Self?.Config.ConfigFilePath;
+            if (string.IsNullOrEmpty(file))
+            {
+                return;
+            }
+
+            var stamp = File.GetLastWriteTimeUtc(file);
+            if (_configStamp == default)
+            {
+                _configStamp = stamp;
+                return;
+            }
+
+            if (stamp != _configStamp)
+            {
+                _configStamp = stamp;
+                HelsreachPlugin.ReadConfigAgain();
+                _configStamp = File.GetLastWriteTimeUtc(file);
+                Regalia.Redress();
+                _tuneCount++;
+                _tunePictureAt = now + 2f;
+                Say($"the config file changed: read again, the Reclusiarch's gear put on anew, pictures {_tuneCount} in two seconds.");
+            }
+        }
+        catch (Exception e)
+        {
+            Say("tuning: " + e.GetType().Name + ": " + e.Message);
+        }
+    }
+
     public void Update()
     {
         Lens.Frame();
         Regalia.Frame();
+        Tune();
         if (_step > 3)
         {
             return;

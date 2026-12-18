@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.26";
+    public const string Version = "0.1.35";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -69,6 +69,13 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> Words = null!;
     internal static ConfigEntry<bool> HookWords = null!;
     internal static ConfigEntry<string> LogKeys = null!;
+    internal static ConfigEntry<string> Trials = null!;
+    internal static ConfigEntry<string> SeenTutorials = null!;
+    internal static ConfigEntry<bool> GodMachines = null!;
+    internal static ConfigEntry<string> GrimaldusWeaponPart = null!;
+    internal static ConfigEntry<string> GrimaldusHide = null!;
+    internal static ConfigEntry<float> GrimaldusCroziusLength = null!;
+    internal static ConfigEntry<float> GrimaldusHelmTurn = null!;
     internal static ConfigEntry<bool> ChapterGarrisons = null!;
     internal static ConfigEntry<bool> Pictures = null!;
     internal static ConfigEntry<bool> GrimaldusEnabled = null!;
@@ -79,11 +86,20 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> GrimaldusBuff = null!;
     internal static ConfigEntry<bool> GrimaldusDress = null!;
     internal static ConfigEntry<string> GrimaldusModel = null!;
-    internal static ConfigEntry<bool> GrimaldusHideShield = null!;
+    internal static ConfigEntry<string> GrimaldusUnitModel = null!;
+    internal static ConfigEntry<bool> GrimaldusCrozius = null!;
+    internal static ConfigEntry<bool> GrimaldusHelm = null!;
     internal static ConfigEntry<float> GrimaldusScale = null!;
-    internal static ConfigEntry<float> GrimaldusCroziusLength = null!;
+    internal static ConfigEntry<float> GrimaldusCroziusSize = null!;
+    internal static ConfigEntry<float> GrimaldusCroziusBack = null!;
+    internal static ConfigEntry<float> GrimaldusCroziusTurn = null!;
     internal static ConfigEntry<float> GrimaldusHelmSize = null!;
     internal static ConfigEntry<float> GrimaldusHelmLift = null!;
+    internal static ConfigEntry<float> GrimaldusHelmForward = null!;
+    internal static HelsreachPlugin? Self;
+
+    /// <summary>Reads the config file again (a test aid: the Reclusiarch's gear can be tuned while the game runs).</summary>
+    internal static void ReadConfigAgain() => Self?.Config.Reload();
     internal const string OldHeroNames = "unit_spm_chaplainuniq_default=Reclusiarch Grimaldus";
     internal const string TwoBattles = "HiveCity_Slums_c04m02_Beachhead,HiveCity_Slums_c04m05_GrandEngagement";
     internal const string SixBattles = "Armageddon burns. The hive city of Helsreach must hold.\n\nSix battles for the hive: the walls, the docks, the forge, the counter-stroke, the engines of war and the last temple.";
@@ -191,19 +207,50 @@ public sealed class HelsreachPlugin : BasePlugin
         Words = Config.Bind("Text", "Words", "", "More of the mod's own words for the game's text keys, as key=text pairs separated by semicolons. Write \\n for a new line.");
         HookWords = Config.Bind("Hooks", "Words", true, "Answers the game's text look-ups for the Helsreach campaign's title, faction line and description (and the words in [Text] Words). Off: those show as bare keys or not at all.");
         GrimaldusEnabled = Config.Bind("Grimaldus", "Enabled", true, "Reclusiarch Grimaldus fights on foot beside the squad in every Helsreach battle.");
-        GrimaldusUnit = Config.Bind("Grimaldus", "Unit", "unit_spm_bladeguard_default", "The unit he is built on, by its identifier in the game: one model of it is placed.");
+        Self = this;
+        GrimaldusUnit = Config.Bind("Grimaldus", "Unit", "unit_spm_termcptuniq_hammer", "The unit he is built on, by its identifier in the game: the Terminator captain with the thunder hammer, a hero on foot whose hammer and shield are separate parts.");
         GrimaldusName = Config.Bind("Grimaldus", "Name", "Reclusiarch Grimaldus", "The name on his unit card (needs the Names plugin).");
         GrimaldusVeterancy = Config.Bind("Grimaldus", "Veterancy", 3, "His veterancy level.");
-        GrimaldusHealth = Config.Bind("Grimaldus", "HealthPercent", 1500f, "His health, in percent of the unit he is built on.");
+        GrimaldusHealth = Config.Bind("Grimaldus", "HealthPercent", 300f, "His health, in percent of the unit he is built on.");
         GrimaldusBuff = Config.Bind("Grimaldus", "Buff", "buff_damagereduction_tier2", "A buff he carries all mission, by its identifier in the game (buffs_and_upgrades.txt beside the plugin lists them). Empty: none.");
-        GrimaldusDress = Config.Bind("Grimaldus", "Dress", true, "He carries a crozius and wears a skull helm, both built by the mod; the sword of the unit he is built on is hidden.");
-        GrimaldusModel = Config.Bind("Grimaldus", "Model", "spm_bladeguard", "A word in the name of the game model his unit uses; the gear is fixed to that model.");
-        GrimaldusHideShield = Config.Bind("Grimaldus", "HideShield", true, "Hide what the model carries in its left hand.");
-        GrimaldusScale = Config.Bind("Grimaldus", "Scale", 1.15f, "His size against a knight of the squad.");
-        GrimaldusCroziusLength = Config.Bind("Grimaldus", "CroziusLength", 1.1f, "The length of the crozius, against the sword it replaces.");
-        GrimaldusHelmSize = Config.Bind("Grimaldus", "HelmSize", 0.085f, "The size of the skull helm, against the height of the model.");
-        GrimaldusHelmLift = Config.Bind("Grimaldus", "HelmLift", 0.045f, "How far above the head joint the helm sits, against the height of the model.");
+        GrimaldusDress = Config.Bind("Grimaldus", "Dress", true, "He carries a crozius and wears a skull helm, both built by the mod.");
+        GrimaldusUnitModel = Config.Bind("Grimaldus", "UnitModel", "", "Leave empty. (A model identifier handed to the game with the unit; the ones tried gave a unit that is not drawn.)");
+        GrimaldusModel = Config.Bind("Grimaldus", "Model", "termcptuniq", "A word in the name of the game model his unit uses; the gear is fixed to that model.");
+        GrimaldusWeaponPart = Config.Bind("Grimaldus", "WeaponPart", "hammer", "The weapon whose place the crozius takes: the model's marker 'eff_' plus this word says where its head is.");
+        GrimaldusHide = Config.Bind("Grimaldus", "Hide", "thunderhammer, stormshield", "Parts of the model that are not drawn while he wears his gear, by name, separated by commas.");
+        GrimaldusCrozius = Config.Bind("Grimaldus", "Crozius", true, "He carries a crozius in place of the hammer.");
+        GrimaldusHelm = Config.Bind("Grimaldus", "SkullHelm", true, "A skull helm is fixed over his head.");
+        GrimaldusScale = Config.Bind("Grimaldus", "Scale", 1.0f, "His size against the model as the game makes it.");
+        GrimaldusCroziusSize = Config.Bind("Grimaldus", "CroziusSize", 0.17f, "The size of the crozius head, against the height of his chest joint.");
+        GrimaldusCroziusLength = Config.Bind("Grimaldus", "CroziusLength", 1.0f, "The length of the crozius haft, against the height of his chest joint.");
+        GrimaldusCroziusBack = Config.Bind("Grimaldus", "CroziusBack", 0f, "How far back along the haft the crozius head sits from the hammer's head, in crozius heads.");
+        GrimaldusCroziusTurn = Config.Bind("Grimaldus", "CroziusTurn", 0f, "The crozius head turned about its haft, in degrees.");
+        GrimaldusHelmSize = Config.Bind("Grimaldus", "HelmSize", 0.098f, "The size of the skull helm, against the height of his chest joint.");
+        GrimaldusHelmLift = Config.Bind("Grimaldus", "HelmLift", -0.065f, "How far above the line between his shoulder plates the helm sits, against the height of his chest joint.");
+        GrimaldusHelmForward = Config.Bind("Grimaldus", "HelmForward", 0.085f, "How far in front of that line the helm sits, against the height of his chest joint.");
+        GrimaldusHelmTurn = Config.Bind("Grimaldus", "HelmTurn", 0f, "The helm turned to his left or right, in degrees.");
+        if (GrimaldusUnit.Value == "unit_spm_bladeguard_default" || GrimaldusUnit.Value == "unit_spm_asintercessor_sgt-hammer")
+        {
+            // Earlier builds put him on a knight with sword and shield, then on a hammer sergeant. Their settings go.
+            GrimaldusUnit.Value = "unit_spm_termcptuniq_hammer";
+            GrimaldusUnitModel.Value = string.Empty;
+            GrimaldusModel.Value = "termcptuniq";
+            GrimaldusHealth.Value = 300f;
+            GrimaldusScale.Value = 1.0f;
+            GrimaldusCroziusSize.Value = 0.17f;
+            GrimaldusCroziusBack.Value = 0f;
+            GrimaldusHelmSize.Value = 0.098f;
+            GrimaldusHelmLift.Value = -0.065f;
+            GrimaldusHelmForward.Value = 0.085f;
+        }
         Pictures = Config.Bind("Test", "Pictures", false, "A test aid: a few seconds after the squad and the garrison are placed, close pictures of them are written to the pictures folder beside the plugin, taken with a camera of the mod's own (the game's camera is not moved).");
+        GodMachines = Config.Bind("Campaign", "GodMachines", true, "When the God Machines mod (Nexus Mods, Dawn of War IV mod 63) is installed, its Titans walk with the allied line in the Mechanicus chapters (III, IV, V) and can be called in there. Without that mod nothing changes.");
+        SeenTutorials = Config.Bind("Campaign", "SeenTutorials", "auto", "The game's tutorial films and hints do not play in Helsreach missions (some stop the battle until closed). auto: every tutorial the mission would show. Or the campaign flags that say each was seen, separated by commas. Empty: the tutorials play as in the game's own campaigns.");
+        if (SeenTutorials.Value.StartsWith("tutorial_video_annihilation_done, tutorial_video_notifications_done", StringComparison.Ordinal))
+        {
+            SeenTutorials.Value = "auto";
+        }
+        Trials = Config.Bind("Test", "Trials", "", "A test aid: units placed behind the squad at the start of a mission, to look at their models. Entries separated by semicolons, each unit[:model[:count]]. With [Test] Pictures on, each is pictured and trials.txt beside the plugin lists the parts of the models that appeared. Empty: off.");
         LogKeys = Config.Bind("Test", "LogKeys", "", "A test aid: every text key the game asks for that contains one of these words (separated by commas) is written to the log once, with the game's answer. Empty: off.");
         DumpScenarios = Config.Bind("Test", "DumpScenarios", "", "A test aid: mission identifiers separated by commas (or the word all). Their scripts and win conditions are written to mission_scripts beside the plugin at the main menu, without playing them. Empty: off.");
         SquadSeparate = Config.Bind("Squad", "Separate", true, "true: every knight is his own unit of one model and carries his own name (needs the Names plugin to show it). false: one unit of [Squad] Models knights, called by [Squad] Title.");

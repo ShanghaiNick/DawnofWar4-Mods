@@ -19,6 +19,12 @@ internal sealed class Chapter
 
     /// <summary>The call-ins the player gets. Empty: the ones in the config.</summary>
     public string[] CallIns = Array.Empty<string>();
+
+    /// <summary>Titans that walk with the allied line, when the mod that adds them is installed. Without it: nothing.</summary>
+    public string[] Titans = Array.Empty<string>();
+
+    /// <summary>Titan call-ins the player gets on top of the others, when the mod that adds them is installed.</summary>
+    public string[] TitanCallIns = Array.Empty<string>();
 }
 
 /// <summary>
@@ -45,6 +51,14 @@ internal static class Chapters
     private const string CognisLascannon = "bdg_adm_turretsmall_cognislascannon_s1";
     private const string CognisStubber = "bdg_adm_turretsmall_cognishvystubber_s1";
     private const string Artillery = "bdg_imp_ordnance_bombast_s1";
+
+    // The Titans of the God Machines mod (Nexus Mods, Dawn of War IV mod 63), by the identifiers that mod gives
+    // them. They are used only when that mod is installed; nothing of it is part of this one.
+    private const string Warhound = "unit_warhound";
+    private const string Reaver = "unit_reaver";
+    private const string CallWarhound = "strat_warhound";
+    private const string CallReaver = "strat_reaver";
+    private const string CallWarlord = "strat_warlord";
 
     private const string BombingRun = "strat_spm_attack_bombingrun";
     private const string OrbitalStrike = "strat_spm_attack_orbitalbeam";
@@ -79,6 +93,7 @@ internal static class Chapters
             Units = new[] { Skitarii, Skitarii, Vanguard, Kastelan },
             Structures = new[] { CognisLascannon, CognisStubber, CognisLascannon, Bunker },
             CallIns = new[] { BombingRun, Reveal },
+            Titans = new[] { Warhound },
         },
         new Chapter
         {
@@ -88,6 +103,8 @@ internal static class Chapters
             Units = new[] { Skitarii, Vanguard, Dunecrawler },
             Structures = new[] { CognisLascannon, BolterTurret },
             CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
+            Titans = new[] { Reaver },
+            TitanCallIns = new[] { CallWarhound },
         },
         new Chapter
         {
@@ -97,6 +114,8 @@ internal static class Chapters
             Units = new[] { Guard, Guard, Tank, SentinelMissile, Sentinel },
             Structures = new[] { LasTurret, Bunker, Artillery },
             CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
+            Titans = new[] { Warhound, Reaver },
+            TitanCallIns = new[] { CallReaver, CallWarlord },
         },
         new Chapter
         {
