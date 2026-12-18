@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.10";
+    public const string Version = "0.1.0";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -42,7 +42,18 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<bool> HookVideo = null!;
     internal static ConfigEntry<bool> AllowStart = null!;
     internal static ConfigEntry<string> VideoCredit = null!;
-
+    internal static ConfigEntry<bool> HookGarrison = null!;
+    internal static ConfigEntry<bool> GarrisonEnabled = null!;
+    internal static ConfigEntry<bool> GarrisonList = null!;
+    internal static ConfigEntry<string> GarrisonScenarios = null!;
+    internal static ConfigEntry<string> GarrisonUnit = null!;
+    internal static ConfigEntry<int> GarrisonUnitCount = null!;
+    internal static ConfigEntry<string> GarrisonStructure = null!;
+    internal static ConfigEntry<string> GarrisonSide = null!;
+    internal static ConfigEntry<float> GarrisonOffset = null!;
+    internal static ConfigEntry<int> GarrisonTick = null!;
+    internal static ConfigEntry<bool> TestAutoStart = null!;
+    internal static ConfigEntry<float> TestAutoStartDelay = null!;
     /// <summary>The card's description, with the film's credit under it when one is set.</summary>
     internal static string DescriptionText
     {
@@ -112,6 +123,18 @@ public sealed class HelsreachPlugin : BasePlugin
         VideoCredit = Config.Bind("Video", "Credit", string.Empty,
             "Who made the film in [Video] File, or where it comes from. Shown under the card's description. " +
             "No film ships with this plugin: a film you add is yours to credit, and yours to have the right to use.");
+        HookGarrison = Config.Bind("Hooks", "Garrison", true, "Hook the mission script engine, to place the allied garrison when a Helsreach mission starts.");
+        GarrisonEnabled = Config.Bind("Garrison", "Enabled", true, "Place an allied garrison (Imperial Guard and a turret) at the start of the Helsreach missions named in Scenarios.");
+        GarrisonList = Config.Bind("Garrison", "ListUnits", true, "Write the identifiers of every unit and structure the game has loaded to units_and_structures.txt beside the plugin.");
+        GarrisonScenarios = Config.Bind("Garrison", "Scenarios", "HiveCity_Slums_c04m02_Beachhead", "The missions that get a garrison, by the game's identifiers, separated by commas. Empty: every Helsreach mission.");
+        GarrisonUnit = Config.Bind("Garrison", "Unit", "", "The unit to place, by the game's identifier. Empty: the plugin picks an Imperial Guard infantry unit from those loaded.");
+        GarrisonUnitCount = Config.Bind("Garrison", "UnitCount", 1, "How many of that unit to place.");
+        GarrisonStructure = Config.Bind("Garrison", "Structure", "", "The structure to place, by the game's identifier. Empty: the plugin picks a turret from those loaded.");
+        GarrisonSide = Config.Bind("Garrison", "Side", "ally", "Who holds the garrison: 'ally' (a computer side on the player's team, when the mission has one; else the player's side) or 'player'.");
+        GarrisonOffset = Config.Bind("Garrison", "Offset", 8f, "How far from the player's start the garrison is placed, in the game's map units.");
+        GarrisonTick = Config.Bind("Garrison", "Tick", 40, "The mission tick at which the garrison is placed.");
+        TestAutoStart = Config.Bind("Test", "AutoStart", false, "A test aid: begin the Helsreach campaign from the main menu without a click. Each such start writes a new Helsreach save. Leave off for play.");
+        TestAutoStartDelay = Config.Bind("Test", "AutoStartDelay", 30f, "Seconds to wait at the main menu before AutoStart begins the campaign.");
         AllowStart = Config.Bind("Campaign", "AllowStart", true,
             "Let Start Campaign begin the Helsreach campaign. Its saves carry its own name and never replace another campaign's.");
         Missions = Config.Bind("Campaign", "Missions",
@@ -179,8 +202,37 @@ public sealed class HelsreachPlugin : BasePlugin
             video += Patch(harmony, AccessTools.Method(binding, "PlayMovie"), nameof(Hooks.BeforeMovie), true, "movie played");
         }
 
+        var garrison = 0;
+        if (HookGarrison.Value)
+        {
+            var engine = typeof(Assets.Code.BattlePlan.BattlePlanSystem);
+            garrison += Patch(harmony, AccessTools.Method(engine, "Init"), nameof(Garrison.AfterInit), false, "mission script set up", typeof(Garrison));
+            // One per-tick hook is enough: the first of these that is safe to hook is used.
+            var tick = Patch(harmony, AccessTools.Method(engine, "NextTick"), nameof(Garrison.AfterTick), false, "mission tick", typeof(Garrison));
+            if (tick == 0)
+            {
+                tick = Patch(harmony, AccessTools.Method(engine, "Prepare"), nameof(Garrison.AfterTick), false, "mission tick prepared", typeof(Garrison));
+            }
+
+            if (tick == 0)
+            {
+                tick = Patch(harmony, AccessTools.Method(engine, "UpdateActions"), nameof(Garrison.AfterUpdate), false, "mission actions updated", typeof(Garrison));
+            }
+
+            garrison += tick;
+        }
+
+        try
+        {
+            AddComponent<TestRunner>();
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"[{Name}] the test aid was not added: {e.Message}");
+        }
+
         CanAddEntry = AddEntry.Value && list >= 1 && block == 6;
-        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7, play mission {hide} of 3, video {video} of 1. " +
+        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7, play mission {hide} of 3, video {video} of 1, garrison {garrison} of 2. " +
                     $"The entry will be added: {CanAddEntry}.");
     }
 
@@ -189,7 +241,7 @@ public sealed class HelsreachPlugin : BasePlugin
     /// method's machine code. Very small methods can share one piece of code with unrelated methods, or be
     /// too short to rewrite; hooking those breaks the game, so they are refused.
     /// </summary>
-    private int Patch(Harmony harmony, MethodBase? target, string hook, bool before, string what)
+    private int Patch(Harmony harmony, MethodBase? target, string hook, bool before, string what, Type? owner = null)
     {
         try
         {
@@ -206,7 +258,7 @@ public sealed class HelsreachPlugin : BasePlugin
                 return 0;
             }
 
-            var method = new HarmonyMethod(typeof(Hooks), hook);
+            var method = new HarmonyMethod(owner ?? typeof(Hooks), hook);
             if (before)
             {
                 harmony.Patch(target, prefix: method);
@@ -242,7 +294,11 @@ internal static class Hooks
 
     // ---------- the campaign list ----------
 
-    public static void WithManager(CampaignManager __instance) => Guard("campaign manager", () => Ensure(__instance));
+    public static void WithManager(CampaignManager __instance) => Guard("campaign manager", () =>
+        {
+            Garrison.Manager = __instance;
+            Ensure(__instance);
+        });
 
     public static void BeforeScreenOpened(CampaignSelectionViewModel __instance) =>
         Guard("screen opened", () =>
