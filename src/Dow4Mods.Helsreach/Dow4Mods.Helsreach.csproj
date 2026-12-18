@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Dow4Mods.Helsreach</AssemblyName>
     <RootNamespace>Dow4Mods.Helsreach</RootNamespace>
-    <Version>0.1.17</Version>
+    <Version>0.1.26</Version>
     <Description>First step of the Helsreach campaign: a Helsreach entry on the New Campaign screen. It cannot be started yet.</Description>
     <!-- CS0436: NullableAttributes.cs deliberately shadows a same-named type in a game reference assembly. -->
     <NoWarn>$(NoWarn);CS0436</NoWarn>
@@ -23,6 +23,9 @@
     <Reference Include="KingArt.BattleLib.Public"><HintPath>$(BepInExDir)\interop\KingArt.BattleLib.Public.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Dow4.Data.Entities.Standalone"><HintPath>$(BepInExDir)\interop\Dow4.Data.Entities.Standalone.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="KingArt.Vectrics.Public"><HintPath>$(BepInExDir)\interop\KingArt.Vectrics.Public.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(BepInExDir)\interop\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="KingArt.localization.Internal"><HintPath>$(BepInExDir)\interop\KingArt.localization.Internal.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="KingArt.localization.Public"><HintPath>$(BepInExDir)\interop\KingArt.localization.Public.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="KingArt.GameCore.Public"><HintPath>$(BepInExDir)\interop\KingArt.GameCore.Public.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Dow4.Scenario"><HintPath>$(BepInExDir)\interop\Dow4.Scenario.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Dow4.Data.Standalone"><HintPath>$(BepInExDir)\interop\Dow4.Data.Standalone.dll</HintPath><Private>false</Private></Reference>

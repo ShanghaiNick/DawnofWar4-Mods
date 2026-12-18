@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Dow4Mods.Helsreach;
+
+/// <summary>One battle of the campaign: the game's mission it is played on, our own name for it, and what stands with the player.</summary>
+internal sealed class Chapter
+{
+    public string Scenario = string.Empty;
+    public string Title = string.Empty;
+    public string Blurb = string.Empty;
+
+    /// <summary>Allied units placed in a line between the player and the enemy, by the game's identifiers.</summary>
+    public string[] Units = Array.Empty<string>();
+
+    /// <summary>Turrets and other emplacements placed in front of that line.</summary>
+    public string[] Structures = Array.Empty<string>();
+
+    /// <summary>The call-ins the player gets. Empty: the ones in the config.</summary>
+    public string[] CallIns = Array.Empty<string>();
+}
+
+/// <summary>
+/// The campaign's battles in order: the siege of a hive city from the first assault on its walls to the last
+/// stand. The names and words are the mod's own.
+/// </summary>
+internal static class Chapters
+{
+    private const string Guard = "unit_imp_guardsman_lasgun_default";
+    private const string Shock = "unit_imp_guardsman_shocktroop-lasgun";
+    private const string Veterans = "unit_imp_veteran_default";
+    private const string Sentinel = "unit_imp_sentinel_multilas_default";
+    private const string SentinelMissile = "unit_imp_sentinel_missile";
+    private const string Tank = "unit_imp_rogaldorntank_oppressor_default";
+    private const string Skitarii = "unit_adm_skiranger_galvrifle_default";
+    private const string Vanguard = "unit_adm_skivanguard_radium_default";
+    private const string Kastelan = "unit_adm_kastelan_incencomb_default";
+    private const string Dunecrawler = "unit_adm_dunecrawler_eradicbeamer_default";
+
+    private const string LasTurret = "bdg_spm_turretsmall_twinlastalon_s1";
+    private const string BolterTurret = "bdg_spm_turretsmall_twinhvybolter_tls";
+    private const string Bunker = "bdg_spm_turretlarge_base_s1";
+    private const string FlameBunker = "bdg_spm_turretlarge_heavyflamer_s1";
+    private const string CognisLascannon = "bdg_adm_turretsmall_cognislascannon_s1";
+    private const string CognisStubber = "bdg_adm_turretsmall_cognishvystubber_s1";
+    private const string Artillery = "bdg_imp_ordnance_bombast_s1";
+
+    private const string BombingRun = "strat_spm_attack_bombingrun";
+    private const string OrbitalStrike = "strat_spm_attack_orbitalbeam";
+    private const string Reveal = "strat_spm_util_globalreveal";
+    private const string Terminators = "strat_spm_reinforce_terminator";
+
+    internal static readonly Chapter[] All =
+    {
+        new Chapter
+        {
+            Scenario = "HiveCity_HighStratum_c02m14_HiveCityDefence",
+            Title = "I. The Walls",
+            Blurb = "The horde reaches the hive. Guard regiments and gun lines hold the outer wall; the knights hold where the line breaks.",
+            Units = new[] { Guard, Guard, Guard, Guard, Shock, Sentinel },
+            Structures = new[] { LasTurret, Bunker, CognisLascannon, BolterTurret, LasTurret, Bunker, Artillery },
+            CallIns = new[] { BombingRun, OrbitalStrike },
+        },
+        new Chapter
+        {
+            Scenario = "HiveCity_Slums_c04m02_Beachhead",
+            Title = "II. The Docks",
+            Blurb = "The enemy lands behind the wall. Take the waterfront back before the landing becomes a second front.",
+            Units = new[] { Guard, Guard, Veterans },
+            Structures = new[] { LasTurret, BolterTurret },
+            CallIns = new[] { BombingRun, OrbitalStrike },
+        },
+        new Chapter
+        {
+            Scenario = "HiveCity_Manufactorum_c02m13_ManufactorumDefence",
+            Title = "III. The Forge",
+            Blurb = "The forges that arm the city must not fall. The priests of Mars stand with the crusade.",
+            Units = new[] { Skitarii, Skitarii, Vanguard, Kastelan },
+            Structures = new[] { CognisLascannon, CognisStubber, CognisLascannon, Bunker },
+            CallIns = new[] { BombingRun, Reveal },
+        },
+        new Chapter
+        {
+            Scenario = "HiveCity_Manufactorum_c02m15_ManofactorumCounterattack",
+            Title = "IV. The Counter-stroke",
+            Blurb = "Out of the forges and into the enemy camps. Break their works before they are turned on the hive.",
+            Units = new[] { Skitarii, Vanguard, Dunecrawler },
+            Structures = new[] { CognisLascannon, BolterTurret },
+            CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
+        },
+        new Chapter
+        {
+            Scenario = "HiveCity_HighStratum_c02m16_HiveCityCounterattack",
+            Title = "V. Engines of War",
+            Blurb = "Armour and god-machines take the avenues. Walk with them, and keep the greenskins off their flanks.",
+            Units = new[] { Guard, Guard, Tank, SentinelMissile, Sentinel },
+            Structures = new[] { LasTurret, Bunker, Artillery },
+            CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
+        },
+        new Chapter
+        {
+            Scenario = "HiveCity_HighStratum_c02m17_TheAideOfRavens_Marshal",
+            Title = "VI. The Last Temple",
+            Blurb = "Everything that still stands falls back to holy ground. No step further.",
+            Units = new[] { Guard, Guard, Shock, Veterans, Tank },
+            Structures = new[] { LasTurret, FlameBunker, Bunker, BolterTurret, LasTurret, CognisLascannon },
+            CallIns = new[] { BombingRun, OrbitalStrike, Terminators, Reveal },
+        },
+    };
+
+    internal static string DefaultMissions => string.Join(",", All.Select(c => c.Scenario));
+
+    internal static Chapter? For(string? scenario) =>
+        string.IsNullOrEmpty(scenario) ? null : All.FirstOrDefault(c => string.Equals(c.Scenario, scenario, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The campaign's battles as a list for the card's description, in the order they are played.</summary>
+    internal static string Listing(IEnumerable<string> scenarios)
+    {
+        var lines = scenarios.Select(For).Where(c => c != null).Select(c => c!.Title).ToList();
+        return lines.Count == 0 ? string.Empty : string.Join("   ", lines);
+    }
+}

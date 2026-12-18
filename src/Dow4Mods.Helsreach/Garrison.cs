@@ -50,6 +50,8 @@ internal static class Garrison
             _calls = 0;
             _reportAt = 0;
             _system = __instance;
+            Regalia.Reset();
+            _reclusiarchAt = null;
             Orders.Clear();
             var campaign = CurrentCampaign();
             _armed = HelsreachPlugin.GarrisonEnabled.Value
@@ -98,6 +100,12 @@ internal static class Garrison
                     }
                     else if (now % 40 == 0)
                     {
+                        if (_picturesAt > 0 && now >= _picturesAt)
+                        {
+                            _picturesAt = 0;
+                            Guard("pictures", TakePictures);
+                        }
+
                         if (_proofAt > 0 && now >= _proofAt)
                         {
                             _proofAt = 0;
@@ -148,7 +156,8 @@ internal static class Garrison
             ListLoaded("in the mission");
             Place();
             _reportAt = now + 40;
-            _watchUntil = HelsreachPlugin.GarrisonList.Value ? now + 2400 : 0;
+            _watchUntil = HelsreachPlugin.GarrisonList.Value || HelsreachPlugin.Pictures.Value ? now + 2400 : 0;
+            _picturesAt = HelsreachPlugin.Pictures.Value ? now + 160 : 0;
             _proofAt = string.IsNullOrWhiteSpace(HelsreachPlugin.CallInProof.Value) ? 0 : now + 320;
         });
     }
@@ -212,7 +221,7 @@ internal static class Garrison
             return;
         }
 
-        var player = slots.FirstOrDefault(s => s.ChosenFaction == Faction.SpaceMarine && s.Active) ?? slots[0];
+        var player = PlayerSlot(slots) ?? slots[0];
         var ally = slots.FirstOrDefault(s => s.Pointer != player.Pointer && s.Active
                                              && s.ChosenTeam == player.ChosenTeam
                                              && (int)s.BattleSlotId > 0);
@@ -224,7 +233,7 @@ internal static class Garrison
 
         var origin = player.CameraStartPosition;
         var middle = Report("before", slots);
-        if (middle.HasValue && player.ChosenFaction == Faction.SpaceMarine)
+        if (middle.HasValue)
         {
             origin = middle.Value;
             Log($"garrison: the player's units stand around ({origin.X:0.0}, {origin.Y:0.0}); the garrison is placed beside them.");
@@ -235,7 +244,14 @@ internal static class Garrison
         }
 
         PlaceSquad(player.BattleSlotId, origin);
-        GiveCallIns(player.BattleSlotId);
+        _pictureOf = origin;
+        var chapter = HelsreachPlugin.ChapterGarrisons.Value ? Chapters.For(_scenario) : null;
+        GiveCallIns(player.BattleSlotId, chapter?.CallIns);
+        if (chapter != null && (chapter.Units.Length > 0 || chapter.Structures.Length > 0))
+        {
+            PlaceLine(chapter, owner.BattleSlotId, player, origin, slots);
+            return;
+        }
 
         var unit = PickUnit();
         if (unit != null)
@@ -256,19 +272,118 @@ internal static class Garrison
         }
     }
 
+    /// <summary>
+    /// A chapter's defence: its allied units in a row between the player's force and the enemy, and its turrets in
+    /// a row in front of them. The enemy's direction is read from where the enemy stands on the map.
+    /// </summary>
+    private static Vector2D? _pictureOf;
+    private static Vector2D? _pictureOfLine;
+
+    /// <summary>The test aid of [Test] Pictures: close pictures of the squad and of the allied line.</summary>
+    private static void TakePictures()
+    {
+        if (!HelsreachPlugin.Pictures.Value || !_pictureOf.HasValue)
+        {
+            return;
+        }
+
+        var folder = Path.Combine(Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location) ?? ".", "pictures");
+        Directory.CreateDirectory(folder);
+        var name = string.Concat(_scenario.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_'));
+        // A unit at (X, Y) on the map stands at (X, height, -Y) in the world.
+        var squad = new Vector3(_pictureOf.Value.X, 0f, -_pictureOf.Value.Y);
+        Lens.Ask(squad, Path.Combine(folder, name + "_squad_close.png"), 8f, 8f);
+        Lens.Ask(squad, Path.Combine(folder, name + "_squad_wide.png"), 30f, 24f);
+        var hero = Regalia.Entity >= 0 ? WhereIs(ReclusiarchGroupSuid, Regalia.Entity) : null;
+        if (hero.HasValue)
+        {
+            var at = new Vector3(hero.Value.X, 0f, -hero.Value.Y);
+            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_a.png"), 3.2f, 3.2f, 0f);
+            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_b.png"), 3.2f, 3.2f, 180f);
+            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_c.png"), 3.2f, 3.2f, 90f);
+            Lens.Ask(at, Path.Combine(folder, name + "_reclusiarch_d.png"), 3.2f, 3.2f, 270f);
+        }
+
+        if (_pictureOfLine.HasValue)
+        {
+            var line = new Vector3(_pictureOfLine.Value.X, 0f, -_pictureOfLine.Value.Y);
+            Lens.Ask(line, Path.Combine(folder, name + "_line.png"), 38f, 30f);
+        }
+    }
+
+    private static void PlaceLine(Chapter chapter, BattleSlotId owner, BattleSlotConfig player, Vector2D origin, List<BattleSlotConfig> slots)
+    {
+        float dx = 1f, dy = 0f;
+        var system = _system;
+        if (system != null)
+        {
+            var foes = slots.Where(s => s.Active && (int)s.BattleSlotId > 0 && s.ChosenTeam != player.ChosenTeam).Select(s => (int)s.BattleSlotId).ToHashSet();
+            var seen = new HashSet<int>();
+            float sx = 0f, sy = 0f;
+            var count = 0;
+            foreach (var e in AllEntities(system))
+            {
+                if (foes.Contains(e.Slot) && (Math.Abs(e.X) > 0.5f || Math.Abs(e.Y) > 0.5f) && seen.Add(e.Id))
+                {
+                    sx += e.X;
+                    sy += e.Y;
+                    count++;
+                }
+            }
+
+            if (count > 0)
+            {
+                var tx = sx / count - origin.X;
+                var ty = sy / count - origin.Y;
+                var length = (float)Math.Sqrt(tx * tx + ty * ty);
+                if (length > 1f)
+                {
+                    dx = tx / length;
+                    dy = ty / length;
+                }
+
+                Log($"garrison: {count} enemy units and buildings are on the map, their middle {length:0} away; the line faces ({dx:0.00}, {dy:0.00}).");
+            }
+            else
+            {
+                Log("garrison: no enemy is on the map yet; the line faces east.");
+            }
+        }
+
+        float px = -dy, py = dx;
+        var forward = HelsreachPlugin.GarrisonOffset.Value;
+        for (var i = 0; i < chapter.Units.Length; i++)
+        {
+            var across = (i - (chapter.Units.Length - 1) / 2f) * 7f;
+            SpawnUnit(chapter.Units[i], owner, new Vector2D(origin.X + dx * forward + px * across, origin.Y + dy * forward + py * across));
+        }
+
+        for (var i = 0; i < chapter.Structures.Length; i++)
+        {
+            var across = (i - (chapter.Structures.Length - 1) / 2f) * 8f;
+            SpawnStructure(chapter.Structures[i], owner, new Vector2D(origin.X + dx * (forward + 9f) + px * across, origin.Y + dy * (forward + 9f) + py * across));
+        }
+
+        _pictureOfLine = new Vector2D(origin.X + dx * (forward + 4f), origin.Y + dy * (forward + 4f));
+        Log($"garrison: chapter '{chapter.Title}': {chapter.Units.Length} allied units and {chapter.Structures.Length} emplacements asked for, for slot {(int)owner}.");
+    }
+
     // ---------- call-ins ----------
 
     private static int _proofAt;
+    private static int _picturesAt;
     private static BattleSlotId _callInSlot;
 
-    private static void GiveCallIns(BattleSlotId slot)
+    private static void GiveCallIns(BattleSlotId slot, string[]? ofChapter = null)
     {
         if (!HelsreachPlugin.CallInsEnabled.Value)
         {
             return;
         }
 
-        var wanted = (HelsreachPlugin.CallIns.Value ?? string.Empty).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        var wanted = ofChapter != null && ofChapter.Length > 0
+            ? ofChapter.ToList()
+            : (HelsreachPlugin.CallIns.Value ?? string.Empty).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
         if (wanted.Count == 0)
         {
             return;
@@ -414,6 +529,67 @@ internal static class Garrison
                 HelsreachPlugin.ChampionVeterancy.Value, HelsreachPlugin.ChampionModels.Value, HelsreachPlugin.ChampionName.Value,
                 ChampionGroupSuid, "Helsreach_Champion", HelsreachPlugin.ChampionHealth.Value, HelsreachPlugin.ChampionBuff.Value);
         }
+
+        // The Reclusiarch: one knight on foot; his crozius and skull helm are put on by Regalia.
+        var reclusiarch = (HelsreachPlugin.GrimaldusUnit.Value ?? string.Empty).Trim();
+        if (HelsreachPlugin.GrimaldusEnabled.Value && reclusiarch.Length > 0)
+        {
+            _reclusiarchAt = new Vector2D(origin.X + 4f, origin.Y - HelsreachPlugin.GarrisonOffset.Value - 3.5f);
+            SpawnOwn(reclusiarch, slot, _reclusiarchAt.Value,
+                HelsreachPlugin.GrimaldusVeterancy.Value, 1, HelsreachPlugin.GrimaldusName.Value,
+                ReclusiarchGroupSuid, "Helsreach_Reclusiarch", HelsreachPlugin.GrimaldusHealth.Value, HelsreachPlugin.GrimaldusBuff.Value);
+        }
+    }
+
+    internal const int ReclusiarchGroupSuid = 9_410_003;
+    private static Vector2D? _reclusiarchAt;
+
+    /// <summary>The members of one of our own script groups, with where each stands on the map.</summary>
+    internal static List<(int Id, float X, float Y)> GroupMembers(int suid)
+    {
+        var result = new List<(int, float, float)>();
+        var system = _system;
+        if (system == null)
+        {
+            return result;
+        }
+
+        var id = system.GetScriptGroupIdBySUID(suid);
+        if (id < 0 || !system.GetScriptGroupBySUID(suid, out var group) || group == null || group.MembersCount == 0)
+        {
+            return result;
+        }
+
+        var members = group.MemberEntityIds;
+        var data = new Il2CppSystem.Collections.Generic.Dictionary<int, Il2CppSystem.ValueTuple<BattleSlotId, string, Vector2D>>();
+        system.GetScriptGroupEntityData(id, data);
+        for (var i = 0; members != null && i < members.Count; i++)
+        {
+            var member = members[i];
+            if (data.ContainsKey(member))
+            {
+                var raw = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_unbox(data[member].Pointer);
+                result.Add((member,
+                    BitConverter.Int32BitsToSingle(System.Runtime.InteropServices.Marshal.ReadInt32(raw, 16)),
+                    BitConverter.Int32BitsToSingle(System.Runtime.InteropServices.Marshal.ReadInt32(raw, 20))));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Where one member of one of our groups stands, or nothing when it is no longer on the map.</summary>
+    internal static Vector2D? WhereIs(int suid, int entity)
+    {
+        foreach (var (id, x, y) in GroupMembers(suid))
+        {
+            if (id == entity && (Math.Abs(x) > 0.01f || Math.Abs(y) > 0.01f))
+            {
+                return new Vector2D(x, y);
+            }
+        }
+
+        return null;
     }
 
     // Script group numbers of our own, far above the ones a mission uses.
@@ -640,6 +816,15 @@ internal static class Garrison
 
         Guard("buffs", ApplyBuffs);
         Guard("names", GiveNames);
+        Guard("regalia", () =>
+        {
+            var members = GroupMembers(ReclusiarchGroupSuid);
+            if (members.Count > 0)
+            {
+                Regalia.Entity = members[0].Id;
+                Log($"regalia: the Reclusiarch is entity {members[0].Id} at ({members[0].X:0.0}, {members[0].Y:0.0}).");
+            }
+        });
         Guard("model parts", DumpModels);
         Report("after", Slots());
     }
@@ -711,7 +896,7 @@ internal static class Garrison
             return null;
         }
 
-        var player = slots.FirstOrDefault(s => s.ChosenFaction == Faction.SpaceMarine && s.Active);
+        var player = PlayerSlot(slots);
         // The player's units: the members of the group the game keeps for the side ("<side name> All Units")
         // that are on the map (a unit still held in reserve sits at 0, 0).
         var ownGroup = (player?.DisplayName ?? string.Empty) + " All Units";
@@ -1186,6 +1371,15 @@ internal static class Garrison
         return result;
     }
 
+    /// <summary>
+    /// The side the person plays. In every campaign mission that is slot 1, whatever its faction (Space Marines in
+    /// some missions, the Adeptus Mechanicus in others).
+    /// </summary>
+    private static BattleSlotConfig? PlayerSlot(List<BattleSlotConfig> slots) =>
+        slots.FirstOrDefault(s => s.Active && (int)s.BattleSlotId == 1)
+        ?? slots.FirstOrDefault(s => s.Active && s.ChosenFaction == Faction.SpaceMarine)
+        ?? slots.FirstOrDefault(s => s.Active && (int)s.BattleSlotId > 0);
+
     private static List<BattleSlotConfig> Slots()
     {
         var result = new List<BattleSlotConfig>();
@@ -1243,7 +1437,7 @@ internal static class Garrison
         }
     }
 
-    private static string CurrentCampaign()
+    internal static string CurrentCampaign()
     {
         try
         {
@@ -1382,7 +1576,9 @@ public sealed class TestRunner : MonoBehaviour
 
     public void Update()
     {
-        if (_step > 3 || !HelsreachPlugin.TestAutoStart.Value)
+        Lens.Frame();
+        Regalia.Frame();
+        if (_step > 3)
         {
             return;
         }
@@ -1410,6 +1606,13 @@ public sealed class TestRunner : MonoBehaviour
                 }
 
                 Garrison.ListLoaded("at the main menu");
+                Texts.Proof();
+                if (!HelsreachPlugin.TestAutoStart.Value)
+                {
+                    _step = 9;
+                    return;
+                }
+
                 var config = manager.GetCampaignConfig(HelsreachPlugin.CampaignId);
                 if (config == null)
                 {

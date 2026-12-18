@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.17";
+    public const string Version = "0.1.26";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -66,6 +66,27 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> CallIns = null!;
     internal static ConfigEntry<string> CallInProof = null!;
     internal static ConfigEntry<string> DumpScenarios = null!;
+    internal static ConfigEntry<string> Words = null!;
+    internal static ConfigEntry<bool> HookWords = null!;
+    internal static ConfigEntry<string> LogKeys = null!;
+    internal static ConfigEntry<bool> ChapterGarrisons = null!;
+    internal static ConfigEntry<bool> Pictures = null!;
+    internal static ConfigEntry<bool> GrimaldusEnabled = null!;
+    internal static ConfigEntry<string> GrimaldusUnit = null!;
+    internal static ConfigEntry<string> GrimaldusName = null!;
+    internal static ConfigEntry<int> GrimaldusVeterancy = null!;
+    internal static ConfigEntry<float> GrimaldusHealth = null!;
+    internal static ConfigEntry<string> GrimaldusBuff = null!;
+    internal static ConfigEntry<bool> GrimaldusDress = null!;
+    internal static ConfigEntry<string> GrimaldusModel = null!;
+    internal static ConfigEntry<bool> GrimaldusHideShield = null!;
+    internal static ConfigEntry<float> GrimaldusScale = null!;
+    internal static ConfigEntry<float> GrimaldusCroziusLength = null!;
+    internal static ConfigEntry<float> GrimaldusHelmSize = null!;
+    internal static ConfigEntry<float> GrimaldusHelmLift = null!;
+    internal const string OldHeroNames = "unit_spm_chaplainuniq_default=Reclusiarch Grimaldus";
+    internal const string TwoBattles = "HiveCity_Slums_c04m02_Beachhead,HiveCity_Slums_c04m05_GrandEngagement";
+    internal const string SixBattles = "Armageddon burns. The hive city of Helsreach must hold.\n\nSix battles for the hive: the walls, the docks, the forge, the counter-stroke, the engines of war and the last temple.";
     internal static ConfigEntry<int> SquadVeterancy = null!;
     internal static ConfigEntry<int> SquadModels = null!;
     internal static ConfigEntry<string> ChampionUnit = null!;
@@ -127,7 +148,7 @@ public sealed class HelsreachPlugin : BasePlugin
         Title = Config.Bind("Text", "Title", "Helsreach", "The entry's title.");
         FactionTitle = Config.Bind("Text", "FactionTitle", "BLACK TEMPLARS", "The line under the title.");
         Description = Config.Bind("Text", "Description",
-            "Armageddon burns. The hive city of Helsreach must hold.\n\nThis campaign is being built. It cannot be started yet.",
+            SixBattles,
             "The entry's description.");
         ListCampaigns = Config.Bind("General", "ListCampaigns", true,
             "Write the game's campaigns and their missions to the BepInEx log once a session.");
@@ -149,7 +170,7 @@ public sealed class HelsreachPlugin : BasePlugin
         HookGarrison = Config.Bind("Hooks", "Garrison", true, "Hook the mission script engine, to place the allied garrison when a Helsreach mission starts.");
         GarrisonEnabled = Config.Bind("Garrison", "Enabled", true, "Place an allied garrison (Imperial Guard and a turret) at the start of the Helsreach missions named in Scenarios.");
         GarrisonList = Config.Bind("Garrison", "ListUnits", true, "Write the identifiers of every unit and structure the game has loaded to units_and_structures.txt beside the plugin.");
-        GarrisonScenarios = Config.Bind("Garrison", "Scenarios", "HiveCity_Slums_c04m02_Beachhead", "The missions that get a garrison, by the game's identifiers, separated by commas. Empty: every Helsreach mission.");
+        GarrisonScenarios = Config.Bind("Garrison", "Scenarios", "", "The missions that get a garrison, by the game's identifiers, separated by commas. Empty: every Helsreach mission.");
         GarrisonUnit = Config.Bind("Garrison", "Unit", "unit_imp_guardsman_lasgun_default", "The unit to place, by the game's identifier (units_and_structures.txt beside the plugin lists them). Empty: the plugin picks an Imperial Guard infantry unit.");
         GarrisonUnitCount = Config.Bind("Garrison", "UnitCount", 1, "How many of that unit to place.");
         GarrisonStructure = Config.Bind("Garrison", "Structure", "bdg_spm_turretsmall_twinlastalon_s1", "The structure to place, by the game's identifier (units_and_structures.txt beside the plugin lists them). Empty: the plugin picks a turret.");
@@ -167,6 +188,23 @@ public sealed class HelsreachPlugin : BasePlugin
         CallInsEnabled = Config.Bind("CallIns", "Enabled", true, "Give the player the call-ins below in Helsreach missions (the game calls them stratagems).");
         CallIns = Config.Bind("CallIns", "Stratagems", "strat_spm_attack_bombingrun, strat_spm_attack_orbitalbeam", "The call-ins, by the game's identifiers, separated by commas: the bombing run and the strike from orbit. See buffs_and_upgrades.txt beside the plugin for the others.");
         CallInProof = Config.Bind("Test", "CallInProof", "", "A test aid: the identifier of one call-in to fire once at the enemy headquarters, 20 seconds after the garrison is placed. Empty: off.");
+        Words = Config.Bind("Text", "Words", "", "More of the mod's own words for the game's text keys, as key=text pairs separated by semicolons. Write \\n for a new line.");
+        HookWords = Config.Bind("Hooks", "Words", true, "Answers the game's text look-ups for the Helsreach campaign's title, faction line and description (and the words in [Text] Words). Off: those show as bare keys or not at all.");
+        GrimaldusEnabled = Config.Bind("Grimaldus", "Enabled", true, "Reclusiarch Grimaldus fights on foot beside the squad in every Helsreach battle.");
+        GrimaldusUnit = Config.Bind("Grimaldus", "Unit", "unit_spm_bladeguard_default", "The unit he is built on, by its identifier in the game: one model of it is placed.");
+        GrimaldusName = Config.Bind("Grimaldus", "Name", "Reclusiarch Grimaldus", "The name on his unit card (needs the Names plugin).");
+        GrimaldusVeterancy = Config.Bind("Grimaldus", "Veterancy", 3, "His veterancy level.");
+        GrimaldusHealth = Config.Bind("Grimaldus", "HealthPercent", 1500f, "His health, in percent of the unit he is built on.");
+        GrimaldusBuff = Config.Bind("Grimaldus", "Buff", "buff_damagereduction_tier2", "A buff he carries all mission, by its identifier in the game (buffs_and_upgrades.txt beside the plugin lists them). Empty: none.");
+        GrimaldusDress = Config.Bind("Grimaldus", "Dress", true, "He carries a crozius and wears a skull helm, both built by the mod; the sword of the unit he is built on is hidden.");
+        GrimaldusModel = Config.Bind("Grimaldus", "Model", "spm_bladeguard", "A word in the name of the game model his unit uses; the gear is fixed to that model.");
+        GrimaldusHideShield = Config.Bind("Grimaldus", "HideShield", true, "Hide what the model carries in its left hand.");
+        GrimaldusScale = Config.Bind("Grimaldus", "Scale", 1.15f, "His size against a knight of the squad.");
+        GrimaldusCroziusLength = Config.Bind("Grimaldus", "CroziusLength", 1.1f, "The length of the crozius, against the sword it replaces.");
+        GrimaldusHelmSize = Config.Bind("Grimaldus", "HelmSize", 0.085f, "The size of the skull helm, against the height of the model.");
+        GrimaldusHelmLift = Config.Bind("Grimaldus", "HelmLift", 0.045f, "How far above the head joint the helm sits, against the height of the model.");
+        Pictures = Config.Bind("Test", "Pictures", false, "A test aid: a few seconds after the squad and the garrison are placed, close pictures of them are written to the pictures folder beside the plugin, taken with a camera of the mod's own (the game's camera is not moved).");
+        LogKeys = Config.Bind("Test", "LogKeys", "", "A test aid: every text key the game asks for that contains one of these words (separated by commas) is written to the log once, with the game's answer. Empty: off.");
         DumpScenarios = Config.Bind("Test", "DumpScenarios", "", "A test aid: mission identifiers separated by commas (or the word all). Their scripts and win conditions are written to mission_scripts beside the plugin at the main menu, without playing them. Empty: off.");
         SquadSeparate = Config.Bind("Squad", "Separate", true, "true: every knight is his own unit of one model and carries his own name (needs the Names plugin to show it). false: one unit of [Squad] Models knights, called by [Squad] Title.");
         SquadVeterancy = Config.Bind("Squad", "Veterancy", 3, "The veterancy level the main squad starts with (0: none). Only this squad gets it.");
@@ -184,12 +222,31 @@ public sealed class HelsreachPlugin : BasePlugin
         AllowStart = Config.Bind("Campaign", "AllowStart", true,
             "Let Start Campaign begin the Helsreach campaign. Its saves carry its own name and never replace another campaign's.");
         Missions = Config.Bind("Campaign", "Missions",
-            "HiveCity_Slums_c04m02_Beachhead,HiveCity_Slums_c04m05_GrandEngagement",
-            "The campaign's missions, in order, by the game's own identifiers (the BepInEx log lists them all). " +
-            "For now they must be missions of the campaign the entry is copied from. The first starts at once; each later one opens when the one before it is won.");
-        if (Description.Value == OldDescription)
+            Chapters.DefaultMissions,
+            "The campaign's battles, in order, by the game's own identifiers (scenarios.txt beside the plugin lists them all). " +
+            "A mission of any campaign can be named. The first starts at once; each later one opens when the one before it is won.");
+        ChapterGarrisons = Config.Bind("Campaign", "ChapterGarrisons", true,
+            "Each battle of the campaign brings its own allied line (Guard, Mechanicus, turrets) and its own call-ins. Off: the single unit and structure of [Garrison] and the call-ins of [CallIns] are used everywhere.");
+        if (Description.Value == OldDescription || Description.Value == NewDescription)
         {
-            Description.Value = NewDescription;
+            Description.Value = SixBattles;
+        }
+
+        if (HeroNames.Value == OldHeroNames && GrimaldusEnabled.Value)
+        {
+            // The Reclusiarch now has a model of his own, so the bike Chaplain of a mission keeps his own name.
+            HeroNames.Value = string.Empty;
+        }
+
+        if (Missions.Value == TwoBattles)
+        {
+            // The first cut's two battles, never changed by hand: move on to the full list.
+            Missions.Value = Chapters.DefaultMissions;
+        }
+
+        if (GarrisonScenarios.Value == "HiveCity_Slums_c04m02_Beachhead")
+        {
+            GarrisonScenarios.Value = string.Empty;
         }
 
         var harmony = new Harmony(Id);
@@ -228,6 +285,15 @@ public sealed class HelsreachPlugin : BasePlugin
             text += Patch(harmony, AccessTools.Method(screen, "UpdateButtonAvailability"), nameof(Hooks.AfterButtons), false, "buttons updated");
             text += Patch(harmony, AccessTools.Method(screen, "UpdateCampaignSelectionPosition"), nameof(Hooks.AfterPosition), false, "position updated");
             text += Patch(harmony, AccessTools.Method(screen, "SetupVideoForCampaign"), nameof(Hooks.AfterVideo), false, "video set up");
+        }
+
+        var words = 0;
+        if (HookWords.Value)
+        {
+            // The service's own Localize takes a list of replacements that cannot be hooked; the table under it can.
+            var table = typeof(KingArt.Localization.Internal.Text.LocalizationTextManager);
+            words += Patch(harmony, AccessTools.Method(table, "LocalizeString"), nameof(Texts.AfterLocalize), false, "text looked up", typeof(Texts));
+            words += Patch(harmony, AccessTools.Method(table, "HasKey"), nameof(Texts.AfterHasKey), false, "text key checked", typeof(Texts));
         }
 
         var hide = 0;
@@ -278,7 +344,7 @@ public sealed class HelsreachPlugin : BasePlugin
         }
 
         CanAddEntry = AddEntry.Value && list >= 1 && block == 6;
-        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7, play mission {hide} of 3, video {video} of 1, garrison {garrison} of 2. " +
+        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7, play mission {hide} of 3, video {video} of 1, garrison {garrison} of 2, words {words} of 2. " +
                     $"The entry will be added: {CanAddEntry}.");
     }
 
@@ -417,9 +483,38 @@ internal static class Hooks
         copy.hideFlags = UnityEngine.HideFlags.HideAndDontSave;
         copy.Identifier = HelsreachPlugin.CampaignId;
         copy.Order = highestOrder + 1;
+        // A mission of another campaign: a new entry of our own is made for it, so that campaign is left as it is.
+        CampaignEntry? Elsewhere(string identifier)
+        {
+            for (var i = 0; i < configs.Count; i++)
+            {
+                var other = configs[i];
+                var list = other?.Entries;
+                if (other == null || list == null || other.Identifier == HelsreachPlugin.CampaignId)
+                {
+                    continue;
+                }
+
+                for (var j = 0; j < list.Count; j++)
+                {
+                    var entry = list[j]?.TryCast<CampaignEntry>();
+                    if (entry != null && string.Equals(entry.Identifier, identifier, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var made = new CampaignEntry();
+                        made.ScenarioIdentifier = entry.ScenarioIdentifier;
+                        made.RegionId = entry.RegionId;
+                        Log($"missions: '{identifier}' is a mission of '{other.Identifier}' (region {entry.RegionId}); an entry of our own was made for it.");
+                        return made;
+                    }
+                }
+            }
+
+            return null;
+        }
+
         try
         {
-            Shape(copy);
+            Shape(copy, Elsewhere);
         }
         catch (Exception e)
         {
@@ -452,7 +547,7 @@ internal static class Hooks
     /// Turns the copied campaign into ours: only the missions asked for, in order, the first starting at once and
     /// each later one opening when the one before it is won. The copied story (dialogs, films, decisions) is taken out.
     /// </summary>
-    private static void Shape(CampaignConfigData copy)
+    private static void Shape(CampaignConfigData copy, Func<string, CampaignEntry?> elsewhere)
     {
         _startable = false;
         var wanted = (HelsreachPlugin.Missions.Value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -477,9 +572,10 @@ internal static class Hooks
                 }
             }
 
+            match ??= elsewhere(identifier);
             if (match == null)
             {
-                Log($"missions: '{identifier}' is not a mission of the copied campaign; left out.");
+                Log($"missions: '{identifier}' is not a mission of any campaign; left out.");
             }
             else if (!found.Contains(match))
             {
