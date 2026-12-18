@@ -191,7 +191,7 @@ internal static class Garrison
         }
 
         var guard = Units().Where(u => u.Faction == Faction.ImperialGuard)
-            .Select(u => u.Identifier ?? string.Empty).Where(id => id.Length > 0).Distinct().ToList();
+            .Select(u => u.Identifier ?? string.Empty).Where(id => id.StartsWith("unit_", StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
         if (guard.Count == 0)
         {
             Log("garrison: no Imperial Guard unit is loaded in this mission, and none is named in [Garrison] Unit. No unit placed.");
@@ -232,10 +232,10 @@ internal static class Garrison
 
     private static readonly (string Word, int Points)[] StructureWords =
     {
-        ("lascannon", 7), ("hammerfall", 6), ("tarantula", 6), ("turret", 5), ("heavybolter", 4), ("emplacement", 3), ("bunker", 2),
+        ("lastalon", 8), ("lascannon", 7), ("hammerfall", 6), ("tarantula", 6), ("turret", 5), ("heavybolter", 4), ("emplacement", 3), ("bunker", 2),
     };
 
-    private static readonly string[] StructureNot = { "ork", "necron", "admech", "wreck", "destroyed", "ghost", "ruin" };
+    private static readonly string[] StructureNot = { "_ork_", "_nec_", "_adm_", "wreck", "destroyed", "ghost", "ruin" };
 
     private static int Score(string identifier, (string Word, int Points)[] words) =>
         words.Where(w => identifier.Contains(w.Word, StringComparison.OrdinalIgnoreCase)).Sum(w => w.Points);
@@ -468,7 +468,9 @@ internal static class Garrison
 public sealed class TestRunner : MonoBehaviour
 {
     private float _seenAt = -1f;
-    private bool _fired;
+    private float _stepAt;
+    private int _step;
+    private Il2CppSystem.Threading.Tasks.Task<bool>? _prepared;
 
     public TestRunner(IntPtr pointer) : base(pointer)
     {
@@ -476,7 +478,7 @@ public sealed class TestRunner : MonoBehaviour
 
     public void Update()
     {
-        if (_fired || !HelsreachPlugin.TestAutoStart.Value)
+        if (_step > 3 || !HelsreachPlugin.TestAutoStart.Value)
         {
             return;
         }
@@ -489,26 +491,62 @@ public sealed class TestRunner : MonoBehaviour
                 return;
             }
 
+            var now = Time.realtimeSinceStartup;
             if (_seenAt < 0f)
             {
-                _seenAt = Time.realtimeSinceStartup;
+                _seenAt = now;
                 return;
             }
 
-            if (Time.realtimeSinceStartup - _seenAt < HelsreachPlugin.TestAutoStartDelay.Value)
+            if (_step == 0)
             {
+                if (now - _seenAt < HelsreachPlugin.TestAutoStartDelay.Value)
+                {
+                    return;
+                }
+
+                Garrison.ListLoaded("at the main menu");
+                var config = manager.GetCampaignConfig(HelsreachPlugin.CampaignId);
+                if (config == null)
+                {
+                    _step = 9;
+                    Say("the Helsreach campaign is not in the game's list. Nothing started.");
+                    return;
+                }
+
+                Say($"creating a new Helsreach campaign without a click ([Test] AutoStart). In a campaign now: {manager.IsInCampaign}.");
+                _prepared = manager.InitializeNewCampaign(config, GameDifficulty.Normal);
+                _step = 1;
+                _stepAt = now;
                 return;
             }
 
-            _fired = true;
-            Garrison.ListLoaded("at the main menu");
-            HelsreachPlugin.Logger.LogInfo($"[{HelsreachPlugin.Name}] test: starting the Helsreach campaign without a click ([Test] AutoStart). In a campaign now: {manager.IsInCampaign}.");
-            manager.InitiateSingleplayerGame(HelsreachPlugin.CampaignId, GameDifficulty.Normal, null);
+            if (_step == 1)
+            {
+                if (_prepared != null && !_prepared.IsCompleted && now - _stepAt < 60f)
+                {
+                    return;
+                }
+
+                Say($"the new campaign was created: done={_prepared?.IsCompleted} failed={_prepared?.IsFaulted} result={(_prepared != null && _prepared.IsCompleted && !_prepared.IsFaulted ? _prepared.Result.ToString() : "?")}. Starting it.");
+                manager.InitiateSingleplayerGame(HelsreachPlugin.CampaignId, GameDifficulty.Normal, null);
+                _step = 2;
+                _stepAt = now;
+                return;
+            }
+
+            if (_step == 2 && now - _stepAt > 25f)
+            {
+                Say($"25 seconds on: in a campaign={manager.IsInCampaign}, on the campaign map={manager.IsInCampaignWorldMap}, mission='{manager.CurrentCampaignState?.CurrentMission}'.");
+                _step = 9;
+            }
         }
         catch (Exception e)
         {
-            _fired = true;
+            _step = 9;
             HelsreachPlugin.Logger.LogError($"[{HelsreachPlugin.Name}] test: the campaign could not be started: {e.GetType().Name}: {e.Message}");
         }
     }
+
+    private static void Say(string line) => HelsreachPlugin.Logger.LogInfo($"[{HelsreachPlugin.Name}] test: {line}");
 }

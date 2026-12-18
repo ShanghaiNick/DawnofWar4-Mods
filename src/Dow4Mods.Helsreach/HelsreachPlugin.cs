@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.0";
+    public const string Version = "0.1.1";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -127,9 +127,9 @@ public sealed class HelsreachPlugin : BasePlugin
         GarrisonEnabled = Config.Bind("Garrison", "Enabled", true, "Place an allied garrison (Imperial Guard and a turret) at the start of the Helsreach missions named in Scenarios.");
         GarrisonList = Config.Bind("Garrison", "ListUnits", true, "Write the identifiers of every unit and structure the game has loaded to units_and_structures.txt beside the plugin.");
         GarrisonScenarios = Config.Bind("Garrison", "Scenarios", "HiveCity_Slums_c04m02_Beachhead", "The missions that get a garrison, by the game's identifiers, separated by commas. Empty: every Helsreach mission.");
-        GarrisonUnit = Config.Bind("Garrison", "Unit", "", "The unit to place, by the game's identifier. Empty: the plugin picks an Imperial Guard infantry unit from those loaded.");
+        GarrisonUnit = Config.Bind("Garrison", "Unit", "unit_imp_guardsman_lasgun_default", "The unit to place, by the game's identifier (units_and_structures.txt beside the plugin lists them). Empty: the plugin picks an Imperial Guard infantry unit.");
         GarrisonUnitCount = Config.Bind("Garrison", "UnitCount", 1, "How many of that unit to place.");
-        GarrisonStructure = Config.Bind("Garrison", "Structure", "", "The structure to place, by the game's identifier. Empty: the plugin picks a turret from those loaded.");
+        GarrisonStructure = Config.Bind("Garrison", "Structure", "bdg_spm_turretsmall_twinlastalon_s1", "The structure to place, by the game's identifier (units_and_structures.txt beside the plugin lists them). Empty: the plugin picks a turret.");
         GarrisonSide = Config.Bind("Garrison", "Side", "ally", "Who holds the garrison: 'ally' (a computer side on the player's team, when the mission has one; else the player's side) or 'player'.");
         GarrisonOffset = Config.Bind("Garrison", "Offset", 8f, "How far from the player's start the garrison is placed, in the game's map units.");
         GarrisonTick = Config.Bind("Garrison", "Tick", 40, "The mission tick at which the garrison is placed.");
