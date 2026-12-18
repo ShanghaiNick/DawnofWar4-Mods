@@ -31,6 +31,11 @@ internal static class Garrison
     private static int _calls;
     private static int _errors;
     private static int _listedUnits;
+    private static BattlePlanSystem? _system;
+    private static int _reportAt;
+    private static float _startedAt;
+    private static int _rawLines;
+    private static readonly List<(string What, SpawnUnitScriptingAction? Action)> Orders = new();
 
     // ---------- hooks ----------
 
@@ -41,6 +46,9 @@ internal static class Garrison
             _slots = battleSlotsConfig ?? scenarioConfig?.BattleSlotsConfig;
             _spawned = false;
             _calls = 0;
+            _reportAt = 0;
+            _system = __instance;
+            Orders.Clear();
             var campaign = CurrentCampaign();
             _armed = HelsreachPlugin.GarrisonEnabled.Value
                      && campaign == HelsreachPlugin.CampaignId
@@ -55,42 +63,67 @@ internal static class Garrison
 
     private static void Step(int tick)
     {
-        if (_spawned || !_armed)
+        if (!_armed)
         {
+            return;
+        }
+
+        if (_spawned)
+        {
+            if (_reportAt > 0)
+            {
+                Guard("mission report", () =>
+                {
+                    _calls++;
+                    if ((tick >= 0 ? tick : _calls) >= _reportAt)
+                    {
+                        _reportAt = 0;
+                        After();
+                    }
+                });
+            }
+
             return;
         }
 
         Guard("mission tick", () =>
         {
             _calls++;
-            var at = HelsreachPlugin.GarrisonTick.Value;
-            if (tick >= 0)
+            var now = tick >= 0 ? tick : _calls;
+            if (_calls == 1)
             {
-                // A mission loaded from a save starts past this tick, so its garrison is not placed twice.
-                if (tick < at)
+                _startedAt = Time.realtimeSinceStartup;
+                if (tick > 5)
                 {
-                    return;
-                }
-
-                if (tick > at + 5)
-                {
+                    // A mission loaded from a save starts past its first ticks: its garrison is already in the save.
                     _spawned = true;
-                    Log($"garrison: the mission is already at tick {tick} (loaded from a save?). Nothing placed.");
+                    Log($"garrison: the mission starts at tick {tick} (loaded from a save). Nothing placed.");
                     return;
                 }
             }
-            else if (_calls < at)
+
+            var at = HelsreachPlugin.GarrisonTick.Value;
+            if (now < at || now % 20 != 0)
+            {
+                return;
+            }
+
+            // A unit given to the player before the mission has put its own forces on the map ends the
+            // mission at once as a victory (the enemy has nothing yet). So wait for the player's own units.
+            var middle = Report("before", Slots(), true);
+            if (middle == null && now < at + HelsreachPlugin.GarrisonWait.Value)
             {
                 return;
             }
 
             _spawned = true;
-            Log($"garrison: mission tick {tick} (call {_calls}).");
+            Log($"garrison: mission tick {tick} (call {_calls}), {Time.realtimeSinceStartup - _startedAt:0} seconds into the mission. " +
+                (middle == null ? "The player's units were not seen in time." : "The player's units are on the map."));
             ListLoaded("in the mission");
             Place();
+            _reportAt = now + 40;
         });
     }
-
     // ---------- placing ----------
 
     private static void Place()
@@ -113,7 +146,18 @@ internal static class Garrison
             : $"garrison: the player's team has a second side, slot {(int)ally.BattleSlotId} ('{ally.DisplayName}'). The garrison goes to {(owner.Pointer == ally.Pointer ? "that side" : "the player's own side")}.");
 
         var origin = player.CameraStartPosition;
-        Log($"garrison: the player's start is at ({origin.X:0.0}, {origin.Y:0.0}), slot {(int)player.BattleSlotId}.");
+        var middle = Report("before", slots);
+        if (middle.HasValue && player.ChosenFaction == Faction.SpaceMarine)
+        {
+            origin = middle.Value;
+            Log($"garrison: the player's units stand around ({origin.X:0.0}, {origin.Y:0.0}); the garrison is placed beside them.");
+        }
+        else
+        {
+            Log($"garrison: the player's units could not be found; placing at the side's start ({origin.X:0.0}, {origin.Y:0.0}).");
+        }
+
+        PlaceSquad(player.BattleSlotId, origin);
 
         var unit = PickUnit();
         if (unit != null)
@@ -152,6 +196,7 @@ internal static class Garrison
 
             var action = config.GetAction();
             action.Execute(null);
+            Orders.Add(($"garrison unit '{identifier}'", action.TryCast<SpawnUnitScriptingAction>()));
             Log($"garrison: unit '{identifier}' asked for at ({spot.X:0.0}, {spot.Y:0.0}) for slot {(int)slot}. The game took the order without an error.");
         }
         catch (Exception e)
@@ -180,6 +225,220 @@ internal static class Garrison
         }
     }
 
+    // ---------- the main squad and its Reclusiarch ----------
+
+    private static void PlaceSquad(BattleSlotId slot, Vector2D origin)
+    {
+        if (!HelsreachPlugin.SquadEnabled.Value)
+        {
+            return;
+        }
+
+        var unit = (HelsreachPlugin.SquadUnit.Value ?? string.Empty).Trim();
+        if (unit.Length > 0)
+        {
+            SpawnOwn(unit, slot, new Vector2D(origin.X, origin.Y - HelsreachPlugin.GarrisonOffset.Value),
+                HelsreachPlugin.SquadVeterancy.Value, HelsreachPlugin.SquadModels.Value, HelsreachPlugin.SquadTitle.Value);
+        }
+
+        // The Emperor's Champion: one knight on his own, built on the same unit as the squad.
+        var champion = (HelsreachPlugin.ChampionUnit.Value ?? string.Empty).Trim();
+        if (champion.Length > 0)
+        {
+            SpawnOwn(champion, slot, new Vector2D(origin.X + 5f, origin.Y - HelsreachPlugin.GarrisonOffset.Value),
+                HelsreachPlugin.ChampionVeterancy.Value, HelsreachPlugin.ChampionModels.Value, HelsreachPlugin.ChampionName.Value);
+        }
+    }
+
+    private static void SpawnOwn(string identifier, BattleSlotId slot, Vector2D spot, int veterancy, int models, string what)
+    {
+        try
+        {
+            var config = new SpawnUnitScriptingActionConfig();
+            config.UnitIdentifier = identifier;
+            config.BattleSlotId = slot;
+            config.PositionType = EntitySpawnPosition.WorldPosition;
+            config.Position = spot;
+            if (veterancy > 0)
+            {
+                config.VeterancyLevel = veterancy;
+            }
+
+            if (models > 0)
+            {
+                config.ModelCount = models;
+            }
+
+            var action = config.GetAction();
+            action.Execute(null);
+            Orders.Add(($"{what} ('{identifier}')", action.TryCast<SpawnUnitScriptingAction>()));
+            Log($"squad: {what} ('{identifier}') asked for at ({spot.X:0.0}, {spot.Y:0.0}) for the player, veterancy {veterancy}, models {models}. The game took the order without an error.");
+        }
+        catch (Exception e)
+        {
+            Log($"squad: {what} ('{identifier}') was NOT placed: {e.GetType().Name}: {Short(e.Message)}");
+        }
+    }
+
+    // ---------- proof: what is on the map ----------
+
+    private static void After()
+    {
+        foreach (var (what, action) in Orders)
+        {
+            try
+            {
+                var ids = action?.EntityIds;
+                var list = new List<string>();
+                if (ids != null)
+                {
+                    for (var i = 0; i < ids.Count && i < 30; i++)
+                    {
+                        list.Add(ids[i].ToString());
+                    }
+                }
+
+                Log($"proof: {what}: {(ids == null ? "no entity list" : ids.Count + " entities on the map (ids " + string.Join(", ", list) + ")")}.");
+            }
+            catch (Exception e)
+            {
+                Log($"proof: {what}: the entity list could not be read ({e.GetType().Name}).");
+            }
+        }
+
+        Report("after", Slots());
+    }
+
+    /// <summary>
+    /// Writes what each side has on the map to mission_report_(when).txt beside the plugin, and returns the
+    /// middle of the Space Marine player's units. The mission's script groups are the source: every unit the
+    /// mission script placed is in one.
+    /// </summary>
+    private static Vector2D? Report(string when, List<BattleSlotConfig> slots, bool quiet = false)
+    {
+        var system = _system;
+        if (system == null)
+        {
+            return null;
+        }
+
+        List<(int Group, string Name, int Id, int Slot, string Identifier, float X, float Y)> all;
+        try
+        {
+            all = AllEntities(system);
+        }
+        catch (Exception e)
+        {
+            if (!quiet || _errors++ < 3)
+            {
+                Log($"report {when}: the mission's script groups could not be read: {e.GetType().Name}: {Short(e.Message)}");
+            }
+
+            return null;
+        }
+
+        var player = slots.FirstOrDefault(s => s.ChosenFaction == Faction.SpaceMarine && s.Active);
+        // The player's units: the members of the group the game keeps for the side ("<side name> All Units")
+        // that are on the map (a unit still held in reserve sits at 0, 0).
+        var ownGroup = (player?.DisplayName ?? string.Empty) + " All Units";
+        var own = all.Where(e => e.Name == ownGroup && e.Identifier.StartsWith("unit_", StringComparison.OrdinalIgnoreCase)
+                                 && (Math.Abs(e.X) > 0.01f || Math.Abs(e.Y) > 0.01f) && Math.Abs(e.X) < 5000f && Math.Abs(e.Y) < 5000f)
+            .GroupBy(e => e.Id).Select(g => g.First()).ToList();
+        var enemyOnMap = all.Any(e => e.Identifier.Contains("_ork_", StringComparison.OrdinalIgnoreCase));
+        Vector2D? middle = own.Count > 0 && enemyOnMap ? new Vector2D(own.Average(e => e.X), own.Average(e => e.Y)) : null;
+        if (quiet && middle == null)
+        {
+            return null;
+        }
+
+        var text = new StringBuilder();
+        text.AppendLine($"Scenario {_scenario}, {when} the garrison was placed. Written by {HelsreachPlugin.Name} {HelsreachPlugin.Version}.");
+        text.AppendLine("Each line: entity id | unit or structure | position | the script groups it is in");
+        foreach (var slot in all.Select(e => e.Slot).Distinct().OrderBy(s => s))
+        {
+            var mine = all.Where(e => e.Slot == slot).GroupBy(e => e.Id).ToList();
+            var config = slots.FirstOrDefault(s => (int)s.BattleSlotId == slot);
+            text.AppendLine();
+            text.AppendLine($"SLOT {slot} {config?.ChosenFaction.ToString() ?? "?"}: {mine.Count} entities");
+            foreach (var g in mine)
+            {
+                var e = g.First();
+                text.AppendLine($"  {e.Id} | {e.Identifier} | ({e.X:0.0}, {e.Y:0.0}) | {string.Join(", ", g.Select(x => x.Name + "#" + x.Group).Distinct())}");
+            }
+
+            if (!quiet)
+            {
+                Log($"report {when}: slot {slot} {config?.ChosenFaction.ToString() ?? "?"}: {mine.Count} entities. " +
+                    string.Join(", ", mine.GroupBy(g => g.First().Identifier).OrderByDescending(g => g.Count()).Select(g => g.Count() + " x " + g.Key).Take(8)));
+            }
+        }
+
+        try
+        {
+            var folder = Path.GetDirectoryName(typeof(HelsreachPlugin).Assembly.Location) ?? ".";
+            File.WriteAllText(Path.Combine(folder, $"mission_report_{when}.txt"), text.ToString());
+        }
+        catch (Exception e)
+        {
+            Log("report: the file could not be written: " + e.GetType().Name);
+        }
+
+        return middle;
+    }
+
+    private static List<(int Group, string Name, int Id, int Slot, string Identifier, float X, float Y)> AllEntities(BattlePlanSystem system)
+    {
+        var result = new List<(int, string, int, int, string, float, float)>();
+        var groups = system.GetAllScriptGroups();
+        if (groups == null)
+        {
+            return result;
+        }
+
+        foreach (var pair in groups)
+        {
+            var group = pair.Value;
+            if (group == null || group.MembersCount == 0)
+            {
+                continue;
+            }
+
+            var members = group.MemberEntityIds;
+            if (members == null)
+            {
+                continue;
+            }
+
+            var data = new Il2CppSystem.Collections.Generic.Dictionary<int, Il2CppSystem.ValueTuple<BattleSlotId, string, Vector2D>>();
+            system.GetScriptGroupEntityData(pair.Key, data);
+            var name = group.Identifier ?? string.Empty;
+            for (var i = 0; i < members.Count; i++)
+            {
+                var id = members[i];
+                if (data.ContainsKey(id))
+                {
+                    var one = data[id];
+                    // The interop reads this record's slot and position wrongly, so they are read from its
+                    // memory: slot (4 bytes), padding, the identifier's pointer, then X and Y.
+                    var raw = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_unbox(one.Pointer);
+                    var slot = System.Runtime.InteropServices.Marshal.ReadInt32(raw, 0);
+                    var x = BitConverter.Int32BitsToSingle(System.Runtime.InteropServices.Marshal.ReadInt32(raw, 16));
+                    var y = BitConverter.Int32BitsToSingle(System.Runtime.InteropServices.Marshal.ReadInt32(raw, 20));
+                    if (_rawLines < 3)
+                    {
+                        _rawLines++;
+                        var bytes = new byte[32];
+                        System.Runtime.InteropServices.Marshal.Copy(raw, bytes, 0, 32);
+                        Log($"raw record of entity {id} ({one.Item2}): {BitConverter.ToString(bytes)} -> slot {slot}, ({x:0.0}, {y:0.0})");
+                    }
+
+                    result.Add((pair.Key, name, id, slot, one.Item2 ?? string.Empty, x, y));
+                }
+            }
+        }
+
+        return result;
+    }
     // ---------- choosing what to place ----------
 
     private static string? PickUnit()

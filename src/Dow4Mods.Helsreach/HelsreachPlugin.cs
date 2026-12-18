@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.1";
+    public const string Version = "0.1.6";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -52,7 +52,18 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> GarrisonSide = null!;
     internal static ConfigEntry<float> GarrisonOffset = null!;
     internal static ConfigEntry<int> GarrisonTick = null!;
+    internal static ConfigEntry<int> GarrisonWait = null!;
     internal static ConfigEntry<bool> TestAutoStart = null!;
+    internal static ConfigEntry<bool> SquadEnabled = null!;
+    internal static ConfigEntry<string> SquadUnit = null!;
+    internal static ConfigEntry<string> SquadTitle = null!;
+    internal static ConfigEntry<string> SquadNames = null!;
+    internal static ConfigEntry<int> SquadVeterancy = null!;
+    internal static ConfigEntry<int> SquadModels = null!;
+    internal static ConfigEntry<string> ChampionUnit = null!;
+    internal static ConfigEntry<string> ChampionName = null!;
+    internal static ConfigEntry<int> ChampionModels = null!;
+    internal static ConfigEntry<int> ChampionVeterancy = null!;
     internal static ConfigEntry<float> TestAutoStartDelay = null!;
     /// <summary>The card's description, with the film's credit under it when one is set.</summary>
     internal static string DescriptionText
@@ -132,7 +143,18 @@ public sealed class HelsreachPlugin : BasePlugin
         GarrisonStructure = Config.Bind("Garrison", "Structure", "bdg_spm_turretsmall_twinlastalon_s1", "The structure to place, by the game's identifier (units_and_structures.txt beside the plugin lists them). Empty: the plugin picks a turret.");
         GarrisonSide = Config.Bind("Garrison", "Side", "ally", "Who holds the garrison: 'ally' (a computer side on the player's team, when the mission has one; else the player's side) or 'player'.");
         GarrisonOffset = Config.Bind("Garrison", "Offset", 8f, "How far from the player's start the garrison is placed, in the game's map units.");
-        GarrisonTick = Config.Bind("Garrison", "Tick", 40, "The mission tick at which the garrison is placed.");
+        GarrisonTick = Config.Bind("Garrison", "Tick", 40, "The first mission tick at which the garrison may be placed. It is placed once the player's own units are on the map.");
+        GarrisonWait = Config.Bind("Garrison", "Wait", 4800, "How many ticks to wait for the player's own units before placing anyway.");
+        SquadEnabled = Config.Bind("Squad", "Enabled", true, "Give the player the campaign's main squad and its Reclusiarch at the start of the missions that get a garrison.");
+        SquadUnit = Config.Bind("Squad", "Unit", "unit_spm_bladeguard_default", "The unit the main squad is built on, by the game's identifier.");
+        SquadTitle = Config.Bind("Squad", "Title", "Sword Brethren", "What the main squad is called.");
+        SquadNames = Config.Bind("Squad", "Names", "Artarion, Priamus, Nerovar, Cador, Bastilan", "The names of the squad's knights, separated by commas.");
+        SquadVeterancy = Config.Bind("Squad", "Veterancy", 3, "The veterancy level the main squad starts with (0: none). Only this squad gets it.");
+        SquadModels = Config.Bind("Squad", "Models", 5, "How many knights the squad has (0: the unit's own number).");
+        ChampionUnit = Config.Bind("Champion", "Unit", "unit_spm_bladeguard_default", "The unit the Emperor's Champion is built on, by the game's identifier. Empty: no champion.");
+        ChampionName = Config.Bind("Champion", "Name", "Bayard, the Emperor's Champion", "The champion's name.");
+        ChampionModels = Config.Bind("Champion", "Models", 1, "How many models the champion's unit has. He fights alone.");
+        ChampionVeterancy = Config.Bind("Champion", "Veterancy", 3, "The veterancy level the champion starts with.");
         TestAutoStart = Config.Bind("Test", "AutoStart", false, "A test aid: begin the Helsreach campaign from the main menu without a click. Each such start writes a new Helsreach save. Leave off for play.");
         TestAutoStartDelay = Config.Bind("Test", "AutoStartDelay", 30f, "Seconds to wait at the main menu before AutoStart begins the campaign.");
         AllowStart = Config.Bind("Campaign", "AllowStart", true,
