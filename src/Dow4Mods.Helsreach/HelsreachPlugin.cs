@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.2";
+    public const string Version = "0.0.3";
     public const string CampaignId = "helsreach";
 
     internal static ManualLogSource Logger = null!;
@@ -68,7 +68,11 @@ public sealed class HelsreachPlugin : BasePlugin
         // No constructor is hooked: on this game a constructor hook does not attach, and the game exits at startup.
         if (HookList.Value)
         {
-            list += Patch(harmony, AccessTools.Method(screen, "OnPayloadReceived"), nameof(Hooks.BeforeScreenOpened), true, "screen opened");
+            // OnPayloadReceived is an empty stub shared with other methods (hooking it made 0.0.1 exit), so the list is
+            // reached through the campaign manager and the screen's own set-up instead.
+            list += Patch(harmony, AccessTools.Method(manager, "GetCampaignConfig"), nameof(Hooks.WithManager), false, "campaign config asked for");
+            list += Patch(harmony, AccessTools.Method(manager, "RestoreLatestCampaignState"), nameof(Hooks.WithManager), true, "latest campaign restored");
+            list += Patch(harmony, AccessTools.Method(screen, "InitCampaignState"), nameof(Hooks.BeforeScreenOpened), true, "screen set-up");
         }
 
         if (HookBlock.Value)
@@ -88,8 +92,8 @@ public sealed class HelsreachPlugin : BasePlugin
             text += Patch(harmony, AccessTools.Method(screen, "FinalizeSetCampaign"), nameof(Hooks.AfterCampaignRefreshed), false, "campaign set");
         }
 
-        CanAddEntry = AddEntry.Value && list == 1 && block == 6;
-        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 1, block {block} of 6, text {text} of 3. " +
+        CanAddEntry = AddEntry.Value && list >= 1 && block == 6;
+        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 3. " +
                     $"The entry will be added: {CanAddEntry}.");
     }
 
@@ -203,6 +207,8 @@ internal static class Hooks
     // ---------- the campaign list ----------
 
     public static void BeforeScreenBuilt(CampaignManager campaignManager) => Guard("screen built", () => Ensure(campaignManager));
+
+    public static void WithManager(CampaignManager __instance) => Guard("campaign manager", () => Ensure(__instance));
 
     public static void BeforeScreenOpened(CampaignSelectionViewModel __instance) =>
         Guard("screen opened", () => Ensure(__instance._campaignManager));
