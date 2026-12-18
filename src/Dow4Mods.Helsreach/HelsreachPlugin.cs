@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.5";
+    public const string Version = "0.0.6";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -38,6 +38,7 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<bool> HookList = null!;
     internal static ConfigEntry<bool> HookBlock = null!;
     internal static ConfigEntry<bool> HookText = null!;
+    internal static ConfigEntry<bool> HookPlayMission = null!;
     internal static bool CanAddEntry;
 
     public override void Load()
@@ -58,6 +59,8 @@ public sealed class HelsreachPlugin : BasePlugin
         HookList = Config.Bind("Hooks", "List", true, "Hook the campaign screen opening: log the campaigns and (with Block) add the entry.");
         HookBlock = Config.Bind("Hooks", "Block", true, "Hook every way of starting a campaign, to stop the Helsreach entry from starting. The entry is only added when all of these are set.");
         HookText = Config.Bind("Hooks", "Text", true, "Hook campaign selection, to give the entry its own title and description.");
+
+        HookPlayMission = Config.Bind("Hooks", "PlayMission", true, "Hook the Play Mission screen, to take the Helsreach icon off its faction row.");
 
         var harmony = new Harmony(Id);
         var screen = typeof(CampaignSelectionViewModel);
@@ -97,8 +100,19 @@ public sealed class HelsreachPlugin : BasePlugin
             text += Patch(harmony, AccessTools.Method(screen, "SetupVideoForCampaign"), nameof(Hooks.AfterVideo), false, "video set up");
         }
 
+        var hide = 0;
+        if (HookPlayMission.Value)
+        {
+            // On Play Mission every campaign is a faction icon that filters the mission grid. The entry has no
+            // missions of its own yet, so its icon is taken off that row.
+            var missions = typeof(KingArt.UI.ViewModels.CampaignMissionSelectionViewModel);
+            hide += Patch(harmony, AccessTools.Method(missions, "Init"), nameof(Hooks.AfterMissionScreen), false, "mission screen set up");
+            hide += Patch(harmony, AccessTools.Method(missions, "RefreshFilters"), nameof(Hooks.AfterMissionScreen), false, "mission filters refreshed");
+            hide += Patch(harmony, AccessTools.Method(missions, "SetSelectCampaignFilter"), nameof(Hooks.StopMissionFilter), true, "mission filter chosen");
+        }
+
         CanAddEntry = AddEntry.Value && list >= 1 && block == 6;
-        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7. " +
+        Log.LogInfo($"[{Name}] {Version} loaded. Hooks set: list {list} of 3, block {block} of 6, text {text} of 7, play mission {hide} of 3. " +
                     $"The entry will be added: {CanAddEntry}.");
     }
 
@@ -151,6 +165,7 @@ internal static class Hooks
     private static int _blockedLines;
     private static bool _cardSeen;
     private static bool _cardsListed;
+    private static bool _filterSaid;
     private static bool _textSaid;
     private static readonly System.Collections.Generic.HashSet<string> Seen = new();
 
@@ -359,6 +374,46 @@ internal static class Hooks
         if (!string.IsNullOrEmpty(wanted) && current != wanted)
         {
             set(wanted);
+        }
+    }
+
+    // ---------- off the Play Mission screen ----------
+
+    public static void AfterMissionScreen(KingArt.UI.ViewModels.CampaignMissionSelectionViewModel __instance) =>
+        Guard("mission screen", () =>
+        {
+            var filters = __instance?.Campaigns;
+            if (filters == null)
+            {
+                return;
+            }
+
+            for (var i = filters.Count - 1; i >= 0; i--)
+            {
+                if (filters[i]?.Config?.Identifier != HelsreachPlugin.CampaignId)
+                {
+                    continue;
+                }
+
+                filters.RemoveAt(i);
+                if (!_filterSaid)
+                {
+                    _filterSaid = true;
+                    Log("Play Mission: the Helsreach icon was taken off the faction row. It has no missions of its own yet.");
+                }
+            }
+        });
+
+    public static bool StopMissionFilter(CampaignConfigData config)
+    {
+        try
+        {
+            return config == null || config.Identifier != HelsreachPlugin.CampaignId;
+        }
+        catch (Exception e)
+        {
+            Report("mission filter", e);
+            return true;
         }
     }
 
