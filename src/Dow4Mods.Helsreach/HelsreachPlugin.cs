@@ -24,8 +24,9 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.0.3";
+    public const string Version = "0.0.4";
     public const string CampaignId = "helsreach";
+    public const string DefaultCopyFrom = "campaign_spacemarines";
 
     internal static ManualLogSource Logger = null!;
     internal static ConfigEntry<bool> AddEntry = null!;
@@ -45,7 +46,7 @@ public sealed class HelsreachPlugin : BasePlugin
         AddEntry = Config.Bind("General", "AddEntry", true,
             "Add a Helsreach entry to the New Campaign screen. Turn off to have the screen exactly as the game ships it.");
         CopyFrom = Config.Bind("General", "CopyFrom", "",
-            "The identifier of the game campaign the entry is copied from. Empty: the first campaign in the game's list.");
+            "The identifier of the game campaign the entry is copied from. Empty: the Space Marine campaign, or the first in the game's list when that one is not found.");
         Title = Config.Bind("Text", "Title", "Helsreach", "The entry's title.");
         FactionTitle = Config.Bind("Text", "FactionTitle", "BLACK TEMPLARS", "The line under the title.");
         Description = Config.Bind("Text", "Description",
@@ -112,7 +113,7 @@ public sealed class HelsreachPlugin : BasePlugin
                 return 0;
             }
 
-            var reason = WhyUnsafe(target);
+            var reason = Dow4Mods.Shared.SafeHook.WhyUnsafe(target);
             if (reason != null)
             {
                 Log.LogWarning($"[{Name}] hook not set ({what}): {reason}");
@@ -137,65 +138,6 @@ public sealed class HelsreachPlugin : BasePlugin
             return 0;
         }
     }
-
-    private static IntPtr CodeAddress(MethodBase method)
-    {
-        var field = Il2CppInterop.Common.Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(method);
-        if (field == null)
-        {
-            return IntPtr.Zero;
-        }
-
-        var methodInfo = (IntPtr)field.GetValue(null)!;
-        return methodInfo == IntPtr.Zero ? IntPtr.Zero : System.Runtime.InteropServices.Marshal.ReadIntPtr(methodInfo);
-    }
-
-    private static string? WhyUnsafe(MethodBase target)
-    {
-        var code = CodeAddress(target);
-        if (code == IntPtr.Zero)
-        {
-            return "the method has no machine code of its own.";
-        }
-
-        var first = System.Runtime.InteropServices.Marshal.ReadByte(code);
-        var second = System.Runtime.InteropServices.Marshal.ReadByte(code, 1);
-        if (first == 0xC3 || first == 0xC2 || first == 0xE9 || first == 0xEB || first == 0xCC ||
-            (first == 0xFF && second == 0x25) || (first == 0x48 && second == 0xFF))
-        {
-            return $"its code starts with a return or a jump (bytes {first:X2} {second:X2}), so it is too small or shared.";
-        }
-
-        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public |
-                                 BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-        for (var type = target.DeclaringType; type != null && type != typeof(object); type = type.BaseType)
-        {
-            foreach (var other in type.GetMethods(all))
-            {
-                if (other == target || other.IsGenericMethod || other.IsAbstract)
-                {
-                    continue;
-                }
-
-                IntPtr otherCode;
-                try
-                {
-                    otherCode = CodeAddress(other);
-                }
-                catch
-                {
-                    continue;
-                }
-
-                if (otherCode == code)
-                {
-                    return $"it shares its machine code with {type.Name}.{other.Name}.";
-                }
-            }
-        }
-
-        return null;
-    }
 }
 
 internal static class Hooks
@@ -203,10 +145,9 @@ internal static class Hooks
     private static bool _listed;
     private static int _errors;
     private static int _blockedLines;
+    private static bool _cardSeen;
 
     // ---------- the campaign list ----------
-
-    public static void BeforeScreenBuilt(CampaignManager campaignManager) => Guard("screen built", () => Ensure(campaignManager));
 
     public static void WithManager(CampaignManager __instance) => Guard("campaign manager", () => Ensure(__instance));
 
@@ -240,6 +181,11 @@ internal static class Hooks
 
         CampaignConfigData? source = null;
         var wanted = HelsreachPlugin.CopyFrom.Value ?? string.Empty;
+        if (wanted.Length == 0)
+        {
+            wanted = HelsreachPlugin.DefaultCopyFrom;
+        }
+
         var highestOrder = int.MinValue;
         for (var i = 0; i < configs.Count; i++)
         {
@@ -306,26 +252,23 @@ internal static class Hooks
 
     // ---------- the entry's own text ----------
 
-    public static void AfterCardBuilt(CampaignViewModel __instance) => Guard("card built", () => Dress(__instance, true));
-
-    public static void AfterCardState(CampaignViewModel __instance) => Guard("card state", () => Dress(__instance, false));
-
     public static void AfterCampaignSelected(CampaignSelectionViewModel __instance, CampaignViewModel selectedCampaignViewModel) =>
         Guard("campaign selected", () => DressScreen(__instance, selectedCampaignViewModel));
 
     public static void AfterCampaignRefreshed(CampaignSelectionViewModel __instance, CampaignViewModel value) =>
         Guard("campaign refreshed", () => DressScreen(__instance, value));
 
-    private static void Dress(CampaignViewModel? card, bool say)
+    private static void Dress(CampaignViewModel? card)
     {
         if (!IsOurs(card))
         {
             return;
         }
 
-        if (say)
+        if (!_cardSeen)
         {
-            Log($"card built. The game's own text for it: title='{card!.Title}' faction='{card.FactionTitle}' " +
+            _cardSeen = true;
+            Log($"the Helsreach card is on the screen. The game's own text for it: title='{card!.Title}' faction='{card.FactionTitle}' " +
                 $"description='{Shorten(card.CampaignDescription)}'");
         }
 
@@ -341,7 +284,7 @@ internal static class Hooks
             return;
         }
 
-        Dress(selected, false);
+        Dress(selected);
         SetIfDifferent(screen.Title, HelsreachPlugin.Title.Value, value => screen.Title = value);
         SetIfDifferent(screen.FactionTitle, HelsreachPlugin.FactionTitle.Value, value => screen.FactionTitle = value);
     }

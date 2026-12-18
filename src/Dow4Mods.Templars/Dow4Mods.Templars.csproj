@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Dow4Mods.Templars</AssemblyName>
     <RootNamespace>Dow4Mods.Templars</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <Description>Space Marines start in the Black Templars scheme. The Army Painter still changes it.</Description>
   </PropertyGroup>
   <ItemGroup>

@@ -21,7 +21,7 @@ public sealed class NamesPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.names";
     public const string Name = "Dow4Mods Names";
-    public const string Version = "0.1.1";
+    public const string Version = "0.1.2";
 
     internal static ManualLogSource Logger = null!;
     internal static ConfigEntry<string> ToggleKey = null!;
@@ -84,9 +84,10 @@ public sealed class NamesPlugin : BasePlugin
         try
         {
             var target = AccessTools.Method(type, method);
-            if (target == null)
+            var reason = Dow4Mods.Shared.SafeHook.WhyUnsafe(target);
+            if (reason != null)
             {
-                Log.LogWarning($"[{Name}] hook not set: {type.Name}.{method} was not found.");
+                Log.LogWarning($"[{Name}] hook not set: {type.Name}.{method}: {reason}");
                 return 0;
             }
 

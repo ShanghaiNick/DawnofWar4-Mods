@@ -19,7 +19,7 @@ public sealed class TemplarsPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.templars";
     public const string Name = "Dow4Mods Templars";
-    public const string Version = "0.1.1";
+    public const string Version = "0.1.2";
 
     internal static ManualLogSource Logger = null!;
     internal static ConfigEntry<bool> Handled = null!;
@@ -42,8 +42,33 @@ public sealed class TemplarsPlugin : BasePlugin
         ListSchemes = Config.Bind("General", "ListSchemes", true,
             "Write the built-in Space Marine scheme names to the BepInEx log at startup.");
 
-        new Harmony(Id).PatchAll(typeof(SchemeServicePatches));
-        Log.LogInfo($"[{Name}] {Version} loaded.");
+        var harmony = new Harmony(Id);
+        var set = 0;
+        set += Patch(harmony, nameof(ArmyPainterSchemeService.SetupSchemeForUserProfile), nameof(SchemeServicePatches.AfterSetupSchemeForUserProfile));
+        set += Patch(harmony, nameof(ArmyPainterSchemeService.RefreshSavedSchemes), nameof(SchemeServicePatches.AfterRefreshSavedSchemes));
+        Log.LogInfo($"[{Name}] {Version} loaded. {set} of 2 hooks set.");
+    }
+
+    private int Patch(Harmony harmony, string method, string postfix)
+    {
+        try
+        {
+            var target = AccessTools.Method(typeof(ArmyPainterSchemeService), method);
+            var reason = Dow4Mods.Shared.SafeHook.WhyUnsafe(target);
+            if (reason != null)
+            {
+                Log.LogWarning($"[{Name}] hook not set: {method}: {reason}");
+                return 0;
+            }
+
+            harmony.Patch(target, postfix: new HarmonyMethod(typeof(SchemeServicePatches), postfix));
+            return 1;
+        }
+        catch (Exception e)
+        {
+            Log.LogError($"[{Name}] hook not set: {method}: {e.Message}");
+            return 0;
+        }
     }
 
     /// <summary>Runs after the game has set up its schemes. Safe to call more than once.</summary>
@@ -150,13 +175,9 @@ public sealed class TemplarsPlugin : BasePlugin
 
 internal static class SchemeServicePatches
 {
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(ArmyPainterSchemeService), nameof(ArmyPainterSchemeService.SetupSchemeForUserProfile))]
-    private static void AfterSetupSchemeForUserProfile(ArmyPainterSchemeService __instance)
+    public static void AfterSetupSchemeForUserProfile(ArmyPainterSchemeService __instance)
         => TemplarsPlugin.ApplyDefault(__instance, "profile setup");
 
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(ArmyPainterSchemeService), nameof(ArmyPainterSchemeService.RefreshSavedSchemes))]
-    private static void AfterRefreshSavedSchemes(ArmyPainterSchemeService __instance)
+    public static void AfterRefreshSavedSchemes(ArmyPainterSchemeService __instance)
         => TemplarsPlugin.ApplyDefault(__instance, "schemes refreshed");
 }
