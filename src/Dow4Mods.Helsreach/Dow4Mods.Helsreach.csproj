@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Dow4Mods.Helsreach</AssemblyName>
+    <RootNamespace>Dow4Mods.Helsreach</RootNamespace>
+    <Version>0.0.1</Version>
+    <Description>First step of the Helsreach campaign: a Helsreach entry on the New Campaign screen. It cannot be started yet.</Description>
+    <!-- CS0436: NullableAttributes.cs deliberately shadows a same-named type in a game reference assembly. -->
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Dow4Mods.Names\NullableAttributes.cs" Link="NullableAttributes.cs" />
+    <Reference Include="Assembly-CSharp"><HintPath>$(BepInExDir)\interop\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Dow4.ListWrapper"><HintPath>$(BepInExDir)\interop\Dow4.ListWrapper.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="KingArt.Utils.Public"><HintPath>$(BepInExDir)\interop\KingArt.Utils.Public.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="KingArt.Ui.Public"><HintPath>$(BepInExDir)\interop\KingArt.Ui.Public.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Il2Cppmscorlib"><HintPath>$(BepInExDir)\interop\Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(BepInExDir)\interop\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
