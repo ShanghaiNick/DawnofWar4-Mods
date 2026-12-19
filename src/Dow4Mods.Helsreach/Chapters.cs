@@ -79,10 +79,19 @@ internal static class Chapters
     {
         new Chapter
         {
-            // The game's wave-defence map "Tomb of Iron" (Nick, 12-19: the downed ship in the desert).
-            Scenario = "DesertWasteland_BarrenFrontline_WaveDefense_03",
+            // The desert opening (Nick, 12-19: the downed ship they go into the desert to retrieve): a march to the wreck.
+            Scenario = "DesertWasteland_NoMansLand_c00m02_AngelsoftheEmperor",
             Title = "Prologue. The Fallen Ship",
-            Blurb = "A ship lies broken in the ash wastes beyond the walls, and what it carried must not be left to the greenskins. Reach the wreck and hold it until the prize is brought out.",
+            Blurb = "A ship lies broken in the ash wastes beyond the walls, and what it carried must not be left to the greenskins. Cross the wastes and reach the wreck.",
+            Units = new[] { Guard, Sentinel },
+            CallIns = new[] { BombingRun },
+        },
+        new Chapter
+        {
+            // The game's wave-defence map "Tomb of Iron": the stand at the wreck. Its sides are changed for this story.
+            Scenario = "DesertWasteland_BarrenFrontline_WaveDefense_03",
+            Title = "I. The Iron Tomb",
+            Blurb = "The wreck is found, and so are the greenskins. Hold the crash site until what it carried is brought out.",
             Units = new[] { Guard, Veterans, Sentinel },
             Structures = new[] { LasTurret, BolterTurret },
             CallIns = new[] { BombingRun },
@@ -92,7 +101,7 @@ internal static class Chapters
         new Chapter
         {
             Scenario = "HiveCity_HighStratum_c02m14_HiveCityDefence",
-            Title = "I. The Walls",
+            Title = "II. The Walls",
             Blurb = "The horde reaches the hive. Guard regiments and gun lines hold the outer wall; the knights hold where the line breaks.",
             Units = new[] { Guard, Guard, Guard, Guard, Shock, Sentinel },
             Structures = new[] { LasTurret, Bunker, CognisLascannon, BolterTurret, LasTurret, Bunker, Artillery },
@@ -101,7 +110,7 @@ internal static class Chapters
         new Chapter
         {
             Scenario = "HiveCity_Slums_c04m02_Beachhead",
-            Title = "II. The Docks",
+            Title = "III. The Docks",
             Blurb = "The enemy lands behind the wall. Take the waterfront back before the landing becomes a second front.",
             Units = new[] { Guard, Guard, Veterans },
             Structures = new[] { LasTurret, BolterTurret },
@@ -110,7 +119,7 @@ internal static class Chapters
         new Chapter
         {
             Scenario = "HiveCity_Manufactorum_c02m13_ManufactorumDefence",
-            Title = "III. The Forge",
+            Title = "IV. The Forge",
             Blurb = "The forges that arm the city must not fall. The priests of Mars stand with the crusade.",
             Units = new[] { Skitarii, Skitarii, Vanguard, Kastelan },
             Structures = new[] { CognisLascannon, CognisStubber, CognisLascannon, Bunker },
@@ -120,7 +129,7 @@ internal static class Chapters
         new Chapter
         {
             Scenario = "HiveCity_Manufactorum_c02m15_ManofactorumCounterattack",
-            Title = "IV. The Counter-stroke",
+            Title = "V. The Counter-stroke",
             Blurb = "Out of the forges and into the enemy camps. Break their works before they are turned on the hive.",
             Units = new[] { Skitarii, Vanguard, Dunecrawler },
             Structures = new[] { CognisLascannon, BolterTurret },
@@ -131,7 +140,7 @@ internal static class Chapters
         new Chapter
         {
             Scenario = "HiveCity_HighStratum_c02m16_HiveCityCounterattack",
-            Title = "V. Engines of War",
+            Title = "VI. Engines of War",
             Blurb = "Armour and god-machines take the avenues, and the greenskins bring an engine of their own to pull them down. Walk with the Titans, and keep the horde off their flanks.",
             Units = new[] { Guard, Guard, Tank, SentinelMissile, Sentinel },
             Structures = new[] { LasTurret, Bunker, Artillery },
@@ -145,8 +154,20 @@ internal static class Chapters
         },
         new Chapter
         {
+            // The cathedral streets, from the game's two-player skirmish map on the High Stratum ground.
+            Scenario = "HiveCity_HighStratum_mp_2p_01",
+            Title = "VII. The Avenue of Saints",
+            Blurb = "The last road to the temple runs between the shrines. Take it back street by street before the horde closes it.",
+            Units = new[] { Guard, Guard, Shock, Tank },
+            Structures = new[] { LasTurret, Bunker },
+            CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
+            PlayerFaction = "SpaceMarine",
+            EnemyFaction = "Ork",
+        },
+        new Chapter
+        {
             Scenario = "HiveCity_HighStratum_c02m17_TheAideOfRavens_Marshal",
-            Title = "VI. The Last Temple",
+            Title = "VIII. The Last Temple",
             Blurb = "Everything that still stands falls back to holy ground. No step further.",
             Units = new[] { Guard, Guard, Shock, Veterans, Tank },
             Structures = new[] { LasTurret, FlameBunker, Bunker, BolterTurret, LasTurret, CognisLascannon },

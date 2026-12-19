@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Dow4Mods.Helsreach</AssemblyName>
     <RootNamespace>Dow4Mods.Helsreach</RootNamespace>
-    <Version>0.1.43</Version>
+    <Version>0.1.44</Version>
     <Description>First step of the Helsreach campaign: a Helsreach entry on the New Campaign screen. It cannot be started yet.</Description>
     <!-- CS0436: NullableAttributes.cs deliberately shadows a same-named type in a game reference assembly. -->
     <NoWarn>$(NoWarn);CS0436</NoWarn>
