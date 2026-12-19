@@ -25,6 +25,12 @@ internal sealed class Chapter
 
     /// <summary>Titan call-ins the player gets on top of the others, when the mod that adds them is installed.</summary>
     public string[] TitanCallIns = Array.Empty<string>();
+
+    /// <summary>An enemy war machine that waits before the enemy's lines in this chapter, larger and tougher than its kind. Empty: none.</summary>
+    public string Boss = string.Empty;
+    public string BossName = string.Empty;
+    public float BossScale = 1f;
+    public float BossHealth = 100f;
 }
 
 /// <summary>
@@ -110,12 +116,16 @@ internal static class Chapters
         {
             Scenario = "HiveCity_HighStratum_c02m16_HiveCityCounterattack",
             Title = "V. Engines of War",
-            Blurb = "Armour and god-machines take the avenues. Walk with them, and keep the greenskins off their flanks.",
+            Blurb = "Armour and god-machines take the avenues, and the greenskins bring an engine of their own to pull them down. Walk with the Titans, and keep the horde off their flanks.",
             Units = new[] { Guard, Guard, Tank, SentinelMissile, Sentinel },
             Structures = new[] { LasTurret, Bunker, Artillery },
             CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
             Titans = new[] { Warhound, Reaver },
             TitanCallIns = new[] { CallReaver, CallWarlord },
+            Boss = "unit_ork_gorkanaut_megashoota_default",
+            BossName = "Gork's Hammer",
+            BossScale = 1.8f,
+            BossHealth = 800f,
         },
         new Chapter
         {

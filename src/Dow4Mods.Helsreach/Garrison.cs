@@ -81,6 +81,8 @@ internal static class Garrison
 
         if (_spawned)
         {
+            Guard("ork waves", () => Waves(tick));
+            Guard("enemy war machine", BossStep);
             if (_reportAt > 0)
             {
                 Guard("mission report", () =>
@@ -325,6 +327,14 @@ internal static class Garrison
         Lens.Ask(squad, Path.Combine(folder, name + "_squad_wide.png"), 30f, 24f);
         HeroPictures("0");
         Guard("trials", ReportTrials);
+        if (_waveTitans > 0)
+        {
+            Lens.Ask(new Vector3(_waveFrom.X, Regalia.Ground + 2f, -_waveFrom.Y), Path.Combine(folder, name + "_wave.png"), 60f, 40f);
+            var marching = new Vector3((_waveFrom.X + _waveTo.X) / 2f, 0f, -(_waveFrom.Y + _waveTo.Y) / 2f);
+            Log($"waves: Ork models near the gathering place: {Regalia.Near(new Vector3(_waveFrom.X, 0f, -_waveFrom.Y), 30f, false)}");
+            Log($"waves: models near the halfway point to the line: {Regalia.Near(marching, 30f, false)}");
+        }
+
         for (var i = 0; i < TitanSpots.Count; i++)
         {
             var (what, where) = TitanSpots[i];
@@ -343,6 +353,10 @@ internal static class Garrison
     private static void PlaceLine(Chapter chapter, BattleSlotId owner, BattleSlotConfig player, Vector2D origin, List<BattleSlotConfig> slots)
     {
         float dx = 1f, dy = 0f;
+        var foeCounts = new Dictionary<int, int>();
+        Vector2D? foeMiddle = null;
+        _waveTitans = 0;
+        _bossWord = string.Empty;
         var system = _system;
         if (system != null)
         {
@@ -357,11 +371,13 @@ internal static class Garrison
                     sx += e.X;
                     sy += e.Y;
                     count++;
+                    foeCounts[e.Slot] = foeCounts.TryGetValue(e.Slot, out var had) ? had + 1 : 1;
                 }
             }
 
             if (count > 0)
             {
+                foeMiddle = new Vector2D(sx / count, sy / count);
                 var tx = sx / count - origin.X;
                 var ty = sy / count - origin.Y;
                 var length = (float)Math.Sqrt(tx * tx + ty * ty);
@@ -411,6 +427,42 @@ internal static class Garrison
                 : $"garrison: god-machines: none of {string.Join(", ", chapter.Titans)} is in this game (the God Machines mod adds them); the line stands without them.");
         }
 
+        if (TitanSpots.Count > 0 && foeMiddle.HasValue && foeCounts.Count > 0 && HelsreachPlugin.Waves.Value)
+        {
+            _waveTitans = TitanSpots.Count;
+            _waveSlot = (BattleSlotId)foeCounts.OrderByDescending(p => p.Value).First().Key;
+            _waveFrom = foeMiddle.Value;
+            _waveTo = new Vector2D(origin.X + dx * forward, origin.Y + dy * forward);
+            _waveNumber = 0;
+            _waveNext = -1;
+            _waveOrderAt = 0;
+            Log($"waves: {_waveTitans} Titan(s) stand with the line, so the Orks (slot {(int)_waveSlot}) will come in waves from ({_waveFrom.X:0.0}, {_waveFrom.Y:0.0}) against ({_waveTo.X:0.0}, {_waveTo.Y:0.0}).");
+        }
+
+        if (chapter.Boss.Length > 0 && foeMiddle.HasValue && foeCounts.Count > 0)
+        {
+            if (KnownUnit(chapter.Boss))
+            {
+                // It waits a third of the way from the enemy's middle towards the line, then walks on it.
+                var foe = (BattleSlotId)foeCounts.OrderByDescending(p => p.Value).First().Key;
+                var at = new Vector2D(foeMiddle.Value.X + (origin.X - foeMiddle.Value.X) * 0.33f, foeMiddle.Value.Y + (origin.Y - foeMiddle.Value.Y) * 0.33f);
+                SpawnOwn(chapter.Boss, foe, at, 3, 0, chapter.BossName, BossGroup, "Helsreach_Boss", chapter.BossHealth, "buff_damagereduction_tier2");
+                var parts = chapter.Boss.Split('_');
+                _bossWord = parts.Length > 2 ? parts[2] : chapter.Boss;
+                _bossScale = chapter.BossScale;
+                _bossName = chapter.BossName;
+                _bossTo = new Vector2D(origin.X + dx * forward, origin.Y + dy * forward);
+                _bossClock = 0;
+                _bossSeen = false;
+                _bossDrawn = false;
+                Log($"boss: {chapter.BossName} ('{chapter.Boss}') asked for at ({at.X:0.0}, {at.Y:0.0}) for slot {(int)foe}: health {chapter.BossHealth:0} percent, drawn at {chapter.BossScale:0.0} times its size.");
+            }
+            else
+            {
+                Log($"boss: '{chapter.Boss}' is not in this game; the chapter is played without it.");
+            }
+        }
+
         _pictureOfLine = new Vector2D(origin.X + dx * (forward + 4f), origin.Y + dy * (forward + 4f));
         Log($"garrison: chapter '{chapter.Title}': {chapter.Units.Length} allied units and {chapter.Structures.Length} emplacements asked for, for slot {(int)owner}.");
     }
@@ -423,6 +475,240 @@ internal static class Garrison
 
     private static readonly List<(string What, Vector2D Where)> TitanSpots = new();
 
+    // ---- The enemy's great war machine (Nick, 12-19: a Gorkanaut scaled larger and stronger) ----
+    private const int BossGroup = 9410201;
+    private static string _bossWord = string.Empty;
+    private static string _bossName = string.Empty;
+    private static float _bossScale = 1f;
+    private static Vector2D _bossTo;
+    private static int _bossClock;
+    private static bool _bossSeen;
+    private static bool _bossDrawn;
+
+    private static void BossStep()
+    {
+        if (_bossWord.Length == 0 || ++_bossClock % 40 != 0)
+        {
+            return;
+        }
+
+        var members = GroupMembers(BossGroup);
+        if (members.Count == 0)
+        {
+            if (_bossSeen)
+            {
+                Log($"boss: {_bossName} is destroyed.");
+                _bossWord = string.Empty;
+            }
+
+            return;
+        }
+
+        var one = members[0];
+        var drawn = Regalia.Enlarge(new Vector3(one.X, 0f, -one.Y), _bossWord, 8f, _bossScale);
+        if (drawn && !_bossDrawn)
+        {
+            _bossDrawn = true;
+            Log($"boss: {_bossName} came into sight at ({one.X:0.0}, {one.Y:0.0}) and its model was made {_bossScale:0.0} times its size.");
+            if (HelsreachPlugin.Pictures.Value)
+            {
+                var folder = Path.Combine(Path.GetDirectoryName(typeof(Garrison).Assembly.Location) ?? ".", "pictures");
+                Directory.CreateDirectory(folder);
+                Lens.Ask(new Vector3(one.X, Regalia.Ground + 5f, -one.Y), Path.Combine(folder, "boss.png"), 34f, 24f);
+            }
+        }
+        if (!_bossSeen)
+        {
+            _bossSeen = true;
+            Log($"boss: {_bossName} stands at ({one.X:0.0}, {one.Y:0.0}); its model was {(drawn ? "found and made " + _bossScale.ToString("0.0") + " times its size" : "NOT found near it (it may be out of sight)")}.");
+            try
+            {
+                var config = new AttackMoveToScriptingActionConfig();
+                config.ScriptGroupSUID = BossGroup;
+                config.Position = new IVector2ScriptingValue(new WorldScriptingPosition(_bossTo).BoxIl2CppObject().Pointer);
+                config.GetAction().Execute(null);
+                Log($"boss: {_bossName} ordered to attack towards ({_bossTo.X:0.0}, {_bossTo.Y:0.0}). The game took the order without an error.");
+            }
+            catch (Exception e)
+            {
+                Log($"boss: the marching order was NOT taken: {e.GetType().Name}: {Short(e.Message)}");
+            }
+        }
+    }
+
+    // ---- Ork waves while Titans stand with the line (Nick, 12-19) ----
+    private const int WaveGroup = 9410200;
+    private static int _waveTitans;
+    private static int _waveNumber;
+    private static int _waveNext;
+    private static int _waveOrderAt;
+    private static int _waveCheckAt;
+    private static int _waveClock;
+    private static BattleSlotId _waveSlot;
+    private static Vector2D _waveFrom;
+    private static Vector2D _waveTo;
+
+    private static readonly string[] WaveMobs =
+    {
+        "unit_ork_choppaboy_choppa_default", "unit_ork_shootaboy_shoota_default", "unit_ork_choppaboy_choppa_default",
+        "unit_ork_gretchin_blasta_default", "unit_ork_beastboy_choppa_default", "unit_ork_shootaboy_shoota_default",
+        "unit_ork_stormboy_choppa_default", "unit_ork_choppaboy_choppa_default", "unit_ork_flashgitz_snazzgun_default",
+        "unit_ork_squighogboy_standard_default", "unit_ork_bombsquig_standard_default",
+    };
+
+    private static readonly string[] WaveHeavies =
+    {
+        "unit_ork_meganob_kustomshoota_default", "unit_ork_deffdread_bigshoota_default", "unit_ork_gunwagon_kannon_default",
+        "unit_ork_gorkanaut_megashoota_default",
+    };
+
+    private static void Waves(int tick)
+    {
+        if (_waveTitans <= 0)
+        {
+            return;
+        }
+
+        var now = tick >= 0 ? tick : ++_waveClock;
+        if (_waveOrderAt > 0 && now >= _waveOrderAt)
+        {
+            _waveOrderAt = 0;
+            WaveMarch();
+            _waveCheckAt = now + 200;
+        }
+
+        if (_waveCheckAt > 0 && now >= _waveCheckAt)
+        {
+            // Proof that the wave marches: where its members stand some time after the order.
+            _waveCheckAt = 0;
+            var members = GroupMembers(WaveGroup);
+            if (members.Count > 0)
+            {
+                var mx = members.Average(m => m.X);
+                var my = members.Average(m => m.Y);
+                var gone = Math.Sqrt((mx - _waveFrom.X) * (mx - _waveFrom.X) + (my - _waveFrom.Y) * (my - _waveFrom.Y));
+                var left = Math.Sqrt((mx - _waveTo.X) * (mx - _waveTo.X) + (my - _waveTo.Y) * (my - _waveTo.Y));
+                Log($"waves: 200 ticks after the order {members.Count} Orks of the waves are alive, their middle at ({mx:0.0}, {my:0.0}): {gone:0} from where they gathered, {left:0} from the line.");
+            }
+            else
+            {
+                Log("waves: 200 ticks after the order none of the wave is alive.");
+            }
+        }
+
+        if (_waveNext < 0)
+        {
+            _waveNext = now + Math.Max(1, HelsreachPlugin.WavesFirst.Value);
+            return;
+        }
+
+        var max = HelsreachPlugin.WavesMax.Value;
+        if (now < _waveNext || (max > 0 && _waveNumber >= max))
+        {
+            return;
+        }
+
+        _waveNumber++;
+        _waveNext = now + Math.Max(40, HelsreachPlugin.WavesEvery.Value);
+        var mobs = WaveMobs.Where(KnownUnit).ToList();
+        var heavies = WaveHeavies.Where(KnownUnit).ToList();
+        if (mobs.Count == 0)
+        {
+            Log("waves: none of the Ork mobs is in this game; no wave comes.");
+            _waveTitans = 0;
+            return;
+        }
+
+        var grouped = false;
+        try
+        {
+            grouped = MakeGroup(WaveGroup, "helsreach_ork_waves");
+        }
+        catch (Exception e)
+        {
+            Log($"waves: the script group could not be made ({e.GetType().Name}: {Short(e.Message)}); the wave comes without marching orders.");
+        }
+
+        var list = new List<string>();
+        var count = Math.Max(1, HelsreachPlugin.WavesSquads.Value) * _waveTitans + Math.Max(0, HelsreachPlugin.WavesGrow.Value) * (_waveNumber - 1);
+        for (var i = 0; i < count; i++)
+        {
+            list.Add(mobs[(i + _waveNumber) % mobs.Count]);
+        }
+
+        // Heavier things join as the waves go on: one for each Titan in every second wave, more of them later.
+        if (heavies.Count > 0 && _waveNumber % 2 == 0)
+        {
+            for (var i = 0; i < _waveTitans * (_waveNumber / 2); i++)
+            {
+                list.Add(heavies[Math.Min(heavies.Count - 1, (i + _waveNumber / 2 - 1) % Math.Min(heavies.Count, 1 + _waveNumber / 2))]);
+            }
+        }
+
+        var placed = 0;
+        for (var i = 0; i < list.Count; i++)
+        {
+            var spot = new Vector2D(_waveFrom.X + ((i % 8) - 3.5f) * 5f, _waveFrom.Y + ((i / 8) - 1f) * 5f);
+            if (SpawnWaveUnit(list[i], _waveSlot, spot, grouped))
+            {
+                placed++;
+            }
+        }
+
+        _waveOrderAt = grouped ? now + 20 : 0;
+        Log($"waves: wave {_waveNumber}: {placed} of {list.Count} Ork mobs and machines asked for at ({_waveFrom.X:0.0}, {_waveFrom.Y:0.0}) for slot {(int)_waveSlot} ({string.Join(", ", list.GroupBy(x => x).Select(g => g.Count() + " " + g.Key.Replace("unit_ork_", string.Empty)))}).");
+    }
+
+    private static bool SpawnWaveUnit(string identifier, BattleSlotId slot, Vector2D spot, bool grouped)
+    {
+        try
+        {
+            var config = new SpawnUnitScriptingActionConfig();
+            if (grouped)
+            {
+                var groups = new Il2CppSystem.Collections.Generic.List<int>();
+                groups.Add(WaveGroup);
+                config.ScriptGroupSUIDs = groups;
+            }
+
+            config.UnitIdentifier = identifier;
+            config.BattleSlotId = slot;
+            config.PositionType = EntitySpawnPosition.WorldPosition;
+            config.Position = spot;
+            config.SpawnPosition = new IVector2ScriptingValue(new WorldScriptingPosition(spot).BoxIl2CppObject().Pointer);
+            if (config.HealthPercent <= 0)
+            {
+                config.HealthPercent = 100;
+            }
+
+            config.GetAction().Execute(null);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Log($"waves: '{identifier}' was NOT placed: {e.GetType().Name}: {Short(e.Message)}");
+            return false;
+        }
+    }
+
+    /// <summary>Every Ork of the waves still alive marches on the line, fighting what it meets.</summary>
+    private static void WaveMarch()
+    {
+        try
+        {
+            var config = new AttackMoveToScriptingActionConfig();
+            config.ScriptGroupSUID = WaveGroup;
+            config.Position = new IVector2ScriptingValue(new WorldScriptingPosition(_waveTo).BoxIl2CppObject().Pointer);
+            config.GetAction().Execute(null);
+            var members = _system != null && _system.GetScriptGroupBySUID(WaveGroup, out var group) && group != null ? group.MembersCount : -1;
+            Log($"waves: wave {_waveNumber} ordered to attack towards ({_waveTo.X:0.0}, {_waveTo.Y:0.0}); {members} in the wave group. The game took the order without an error.");
+        }
+        catch (Exception e)
+        {
+            Log($"waves: the marching order was NOT taken: {e.GetType().Name}: {Short(e.Message)}");
+        }
+    }
+
     private static bool KnownUnit(string identifier) =>
         Units().Any(u => string.Equals(u.Identifier, identifier, StringComparison.OrdinalIgnoreCase));
 
@@ -432,7 +718,7 @@ internal static class Garrison
         for (var i = 0; i < found.Length; i++)
         {
             var one = found[i];
-            if (one != null && string.Equals(one.name, identifier, StringComparison.OrdinalIgnoreCase))
+            if (one != null && one.name != null && one.name.StartsWith(identifier, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -449,7 +735,8 @@ internal static class Garrison
             return chapter?.CallIns;
         }
 
-        var extra = chapter.TitanCallIns.Where(KnownStratagem).ToList();
+        // The mod's stratagems are not in memory until first used, so its unit being in the game counts as well.
+        var extra = chapter.TitanCallIns.Where(s => KnownStratagem(s) || KnownUnit(s.Replace("strat_", "unit_"))).ToList();
         if (extra.Count == 0)
         {
             Log($"call-ins: none of {string.Join(", ", chapter.TitanCallIns)} is in this game (the God Machines mod adds them).");

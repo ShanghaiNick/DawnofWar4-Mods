@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.36";
+    public const string Version = "0.1.41";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -72,6 +72,12 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> Trials = null!;
     internal static ConfigEntry<string> SeenTutorials = null!;
     internal static ConfigEntry<bool> GodMachines = null!;
+    internal static ConfigEntry<bool> Waves = null!;
+    internal static ConfigEntry<int> WavesFirst = null!;
+    internal static ConfigEntry<int> WavesEvery = null!;
+    internal static ConfigEntry<int> WavesSquads = null!;
+    internal static ConfigEntry<int> WavesGrow = null!;
+    internal static ConfigEntry<int> WavesMax = null!;
     internal static ConfigEntry<string> GrimaldusWeaponPart = null!;
     internal static ConfigEntry<string> GrimaldusHide = null!;
     internal static ConfigEntry<float> GrimaldusCroziusLength = null!;
@@ -245,6 +251,12 @@ public sealed class HelsreachPlugin : BasePlugin
         }
         Pictures = Config.Bind("Test", "Pictures", false, "A test aid: a few seconds after the squad and the garrison are placed, close pictures of them are written to the pictures folder beside the plugin, taken with a camera of the mod's own (the game's camera is not moved).");
         GodMachines = Config.Bind("Campaign", "GodMachines", true, "When the God Machines mod (Nexus Mods, Dawn of War IV mod 63) is installed, its Titans walk with the allied line in the Mechanicus chapters (III, IV, V) and can be called in there. Without that mod nothing changes.");
+        Waves = Config.Bind("Waves", "Enabled", true, "While Titans stand with the allied line, the Orks answer with waves: mobs that gather at the enemy's middle and march on the line. No Titans in the chapter (or no God Machines mod): no extra waves.");
+        WavesFirst = Config.Bind("Waves", "First", 240, "Game ticks after the line is placed before the first wave.");
+        WavesEvery = Config.Bind("Waves", "Every", 480, "Game ticks between waves.");
+        WavesSquads = Config.Bind("Waves", "SquadsPerTitan", 8, "Ork mobs in the first wave, for each Titan on the line.");
+        WavesGrow = Config.Bind("Waves", "Grow", 2, "Mobs added to each later wave.");
+        WavesMax = Config.Bind("Waves", "Max", 12, "How many waves come. 0: they never stop.");
         SeenTutorials = Config.Bind("Campaign", "SeenTutorials", "auto", "The game's tutorial films and hints do not play in Helsreach missions (some stop the battle until closed). auto: every tutorial the mission would show. Or the campaign flags that say each was seen, separated by commas. Empty: the tutorials play as in the game's own campaigns.");
         if (SeenTutorials.Value.StartsWith("tutorial_video_annihilation_done, tutorial_video_notifications_done", StringComparison.Ordinal))
         {

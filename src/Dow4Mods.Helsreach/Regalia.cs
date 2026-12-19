@@ -271,6 +271,43 @@ internal static class Regalia
         return (float)Math.Sqrt(dx * dx + dz * dz);
     }
 
+    /// <summary>Makes the model nearest the spot whose name holds the word this many times its size. True when one was found.</summary>
+    internal static bool Enlarge(Vector3 spot, string word, float within, float scale)
+    {
+        Transform? best = null;
+        var bestDistance = within;
+        var all = Resources.FindObjectsOfTypeAll(Il2CppType.Of<SkinnedMeshRenderer>());
+        for (var i = 0; i < all.Length; i++)
+        {
+            var one = all[i]?.TryCast<SkinnedMeshRenderer>();
+            if (one == null)
+            {
+                continue;
+            }
+
+            var root = Root(one.transform);
+            if (!root.name.Contains(word, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var distance = Flat(root.position, spot);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = root;
+            }
+        }
+
+        if (best == null)
+        {
+            return false;
+        }
+
+        best.localScale = new Vector3(scale, scale, scale);
+        return true;
+    }
+
     private static Transform? FindPuppet(Vector3 spot)
     {
         var word = (HelsreachPlugin.GrimaldusModel.Value ?? string.Empty).Trim();
