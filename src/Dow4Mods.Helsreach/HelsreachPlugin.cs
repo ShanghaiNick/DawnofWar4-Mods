@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.41";
+    public const string Version = "0.1.43";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 

@@ -31,6 +31,10 @@ internal sealed class Chapter
     public string BossName = string.Empty;
     public float BossScale = 1f;
     public float BossHealth = 100f;
+
+    /// <summary>For a map whose sides are not the ones this story needs: the faction the player's side becomes, and the faction of every side against it. Empty: as the map has them.</summary>
+    public string PlayerFaction = string.Empty;
+    public string EnemyFaction = string.Empty;
 }
 
 /// <summary>
@@ -73,6 +77,18 @@ internal static class Chapters
 
     internal static readonly Chapter[] All =
     {
+        new Chapter
+        {
+            // The game's wave-defence map "Tomb of Iron" (Nick, 12-19: the downed ship in the desert).
+            Scenario = "DesertWasteland_BarrenFrontline_WaveDefense_03",
+            Title = "Prologue. The Fallen Ship",
+            Blurb = "A ship lies broken in the ash wastes beyond the walls, and what it carried must not be left to the greenskins. Reach the wreck and hold it until the prize is brought out.",
+            Units = new[] { Guard, Veterans, Sentinel },
+            Structures = new[] { LasTurret, BolterTurret },
+            CallIns = new[] { BombingRun },
+            PlayerFaction = "SpaceMarine",
+            EnemyFaction = "Ork",
+        },
         new Chapter
         {
             Scenario = "HiveCity_HighStratum_c02m14_HiveCityDefence",

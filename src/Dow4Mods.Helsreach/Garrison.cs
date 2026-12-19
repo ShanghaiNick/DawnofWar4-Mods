@@ -1437,6 +1437,9 @@ internal static class Garrison
     // ---------- choosing what to place ----------
 
     /// <summary>Every mission and map the game knows, with who fights on it; and on request their scripts.</summary>
+    private static T FactionNamed<T>(T like, string name) where T : struct, Enum =>
+        Enum.TryParse<T>(name, true, out var found) ? found : like;
+
     private static void ListScenarios(string folder)
     {
         try
@@ -1452,7 +1455,7 @@ internal static class Garrison
 
             var text = new System.Text.StringBuilder();
             text.AppendLine($"Missions and maps the game knows ({list.Count}). Written by {HelsreachPlugin.Name} {HelsreachPlugin.Version}.");
-            text.AppendLine("identifier | mission type | modes | biome | shown in menu | sides (slot: faction, team) | goals");
+            text.AppendLine("identifier | name in the map list / as a mission | mission type | modes | biome | shown in menu | sides (slot: faction, team) | goals");
             var known = new List<string>();
             for (var i = 0; i < list.Count; i++)
             {
@@ -1464,10 +1467,49 @@ internal static class Garrison
 
                 var line = one.Identifier ?? string.Empty;
                 known.Add(line);
+                line += " | name: " + Texts.Say(one.ScenarioSelectionLocaKey) + " / " + Texts.Say(one.TitleLocaKey);
                 try
                 {
                     var sides = new List<string>();
                     var slots = one.BattleSlotsConfig?.BattleSlotConfigs?.Cast<Il2CppSystem.Collections.Generic.List<BattleSlotConfig>>();
+                    var swap = Chapters.For(one.Identifier);
+                    if (swap != null && swap.PlayerFaction.Length > 0 && slots != null)
+                    {
+                        // This chapter's map has other sides than the story needs: the player's side and every side against it change faction.
+                        var mine = -99;
+                        for (var s = 0; s < slots.Count; s++)
+                        {
+                            if (slots[s] != null && (int)slots[s].BattleSlotId == 1)
+                            {
+                                mine = (int)slots[s].ChosenTeam;
+                            }
+                        }
+
+                        for (var s = 0; s < slots.Count; s++)
+                        {
+                            var slot = slots[s];
+                            if (slot == null || !slot.Active || (int)slot.BattleSlotId < 1)
+                            {
+                                continue;
+                            }
+
+                            var was = slot.ChosenFaction;
+                            if ((int)slot.BattleSlotId == 1)
+                            {
+                                slot.ChosenFaction = FactionNamed(was, swap.PlayerFaction);
+                            }
+                            else if ((int)slot.ChosenTeam != mine && swap.EnemyFaction.Length > 0)
+                            {
+                                slot.ChosenFaction = FactionNamed(was, swap.EnemyFaction);
+                            }
+
+                            if (!Equals(was, slot.ChosenFaction))
+                            {
+                                Log($"sides: '{one.Identifier}' slot {(int)slot.BattleSlotId}: {was} becomes {slot.ChosenFaction} for Helsreach.");
+                            }
+                        }
+                    }
+
                     for (var s = 0; slots != null && s < slots.Count; s++)
                     {
                         var slot = slots[s];

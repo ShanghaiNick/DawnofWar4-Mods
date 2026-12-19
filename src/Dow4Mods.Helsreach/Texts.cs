@@ -210,4 +210,24 @@ internal static class Texts
             HelsreachPlugin.Logger.LogInfo($"[{HelsreachPlugin.Name}] text: the proof could not be run: {e.GetType().Name}: {e.Message}");
         }
     }
+    /// <summary>The game's own words for one of its text keys, in the player's language. Empty when it has none.</summary>
+    internal static string Say(string? key)
+    {
+        if (string.IsNullOrEmpty(key))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            var service = KingArt.GameCore.ServiceLocator.Instance.GetService<ILocalizationService>();
+            var manager = service?.TryCast<KingArt.Localization.Internal.LocalizationService>()?._textManager;
+            var text = manager?.LocalizeString(key, null, true) ?? string.Empty;
+            return string.Equals(text, key, StringComparison.Ordinal) ? string.Empty : text.Replace("\n", " ").Trim();
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
 }
