@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection;
 using Assets.Code.Campaign;
 using Assets.Code.Configs;

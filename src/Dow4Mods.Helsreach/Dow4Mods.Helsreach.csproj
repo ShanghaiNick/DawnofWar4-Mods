@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>Dow4Mods.Helsreach</AssemblyName>
     <RootNamespace>Dow4Mods.Helsreach</RootNamespace>
