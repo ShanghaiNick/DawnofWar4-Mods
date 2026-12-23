@@ -442,9 +442,32 @@ internal static class Garrison
                 : $"garrison: god-machines: none of {string.Join(", ", chapter.Titans)} is in this game (the God Machines mod adds them); the line stands without them.");
         }
 
-        if (TitanSpots.Count > 0 && foeMiddle.HasValue && foeCounts.Count > 0 && HelsreachPlugin.Waves.Value)
+        if (HelsreachPlugin.FilmCamera.Value.Trim().Length > 0)
         {
-            _waveTitans = TitanSpots.Count;
+            var lineX = origin.X + dx * forward;
+            var lineY = origin.Y + dy * forward;
+            Film.Point("squad", origin.X, origin.Y);
+            Film.Point("line", lineX, lineY);
+            if (foeMiddle.HasValue)
+            {
+                Film.Point("foe", foeMiddle.Value.X, foeMiddle.Value.Y);
+                Film.Point("mid", (lineX + foeMiddle.Value.X) / 2f, (lineY + foeMiddle.Value.Y) / 2f);
+                Film.Point("near", lineX + (foeMiddle.Value.X - lineX) * 0.2f, lineY + (foeMiddle.Value.Y - lineY) * 0.2f);
+            }
+
+            for (var i = 0; i < TitanSpots.Count; i++)
+            {
+                var (_, where) = TitanSpots[i];
+                Film.Point($"titan{i + 1}", where.X, where.Y);
+            }
+
+            Film.Begin();
+        }
+
+        if ((TitanSpots.Count > 0 || HelsreachPlugin.FilmWaves.Value) && foeMiddle.HasValue && foeCounts.Count > 0 && HelsreachPlugin.Waves.Value)
+        {
+            // [Test] FilmWaves: the waves come in a chapter without Titans too, counted as one Titan's worth.
+            _waveTitans = Math.Max(1, TitanSpots.Count);
             _waveSlot = (BattleSlotId)foeCounts.OrderByDescending(p => p.Value).First().Key;
             _waveFrom = foeMiddle.Value;
             _waveTo = new Vector2D(origin.X + dx * forward, origin.Y + dy * forward);
@@ -579,6 +602,7 @@ internal static class Garrison
 
     private static void Waves(int tick)
     {
+        Film.Step();
         if (_waveTitans <= 0)
         {
             return;

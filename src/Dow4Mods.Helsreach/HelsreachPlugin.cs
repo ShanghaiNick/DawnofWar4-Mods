@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using Assets.Code.Campaign;
 using Assets.Code.Configs;
@@ -24,7 +24,7 @@ public sealed class HelsreachPlugin : BasePlugin
 {
     public const string Id = "shanghainick.dow4mods.helsreach";
     public const string Name = "Dow4Mods Helsreach";
-    public const string Version = "0.1.45";
+    public const string Version = "0.1.46";
     public const string CampaignId = "helsreach";
     public const string DefaultCopyFrom = "campaign_spacemarines";
 
@@ -73,6 +73,8 @@ public sealed class HelsreachPlugin : BasePlugin
     internal static ConfigEntry<string> SeenTutorials = null!;
     internal static ConfigEntry<bool> GodMachines = null!;
     internal static ConfigEntry<bool> AstraMilitarum = null!;
+    internal static ConfigEntry<bool> FilmWaves = null!;
+    internal static ConfigEntry<string> FilmCamera = null!;
     internal static ConfigEntry<bool> Waves = null!;
     internal static ConfigEntry<int> WavesFirst = null!;
     internal static ConfigEntry<int> WavesEvery = null!;
@@ -253,6 +255,8 @@ public sealed class HelsreachPlugin : BasePlugin
         Pictures = Config.Bind("Test", "Pictures", false, "A test aid: a few seconds after the squad and the garrison are placed, close pictures of them are written to the pictures folder beside the plugin, taken with a camera of the mod's own (the game's camera is not moved).");
         GodMachines = Config.Bind("Campaign", "GodMachines", true, "When the God Machines mod (Nexus Mods, Dawn of War IV mod 63) is installed, its Titans walk with the allied line in the Mechanicus chapters (the Forge, the Counter-stroke, Engines of War) and can be called in there. Without that mod nothing changes.");
         AstraMilitarum = Config.Bind("Campaign", "AstraMilitarum", true, "When the Astra Militarum mod (github.com/NVG-Games/dow4-astra-militarum) is installed and switched on, its Guard squads (Kasrkin, Special Weapons and Command Squads, the Lord Commissar, the plasma Sentinel) stand as a second rank behind the allied line in the Guard chapters. Without that mod nothing changes.");
+        FilmWaves = Config.Bind("Test", "FilmWaves", false, "A test aid for filming: the Ork waves of [Waves] come in every chapter, not only where Titans stand with the line.");
+        FilmCamera = Config.Bind("Test", "FilmCamera", "", "A test aid for filming: the game's camera is set on places of the battle and held there, one after another, in a loop. Entries separated by commas, each place:seconds:zoom, the place one of squad, line, near, mid, foe, titan1, titan2. Empty: off.");
         Waves = Config.Bind("Waves", "Enabled", true, "While Titans stand with the allied line, the Orks answer with waves: mobs that gather at the enemy's middle and march on the line. No Titans in the chapter (or no God Machines mod): no extra waves.");
         WavesFirst = Config.Bind("Waves", "First", 240, "Game ticks after the line is placed before the first wave.");
         WavesEvery = Config.Bind("Waves", "Every", 480, "Game ticks between waves.");
