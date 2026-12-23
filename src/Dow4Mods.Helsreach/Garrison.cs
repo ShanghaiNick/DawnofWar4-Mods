@@ -409,6 +409,21 @@ internal static class Garrison
             SpawnStructure(chapter.Structures[i], owner, new Vector2D(origin.X + dx * (forward + 9f) + px * across, origin.Y + dy * (forward + 9f) + py * across));
         }
 
+        if (chapter.GuardUnits.Length > 0 && HelsreachPlugin.AstraMilitarum.Value)
+        {
+            // The Astra Militarum mod's squads stand as a second rank, one step behind the line.
+            var here = chapter.GuardUnits.Where(KnownUnit).ToList();
+            for (var i = 0; i < here.Count; i++)
+            {
+                var across = (i - (here.Count - 1) / 2f) * 7f;
+                SpawnUnit(here[i], owner, new Vector2D(origin.X + dx * (forward - 7f) + px * across, origin.Y + dy * (forward - 7f) + py * across));
+            }
+
+            Log(here.Count > 0
+                ? $"garrison: astra militarum: {string.Join(", ", here)} asked for as a second rank behind the line, for slot {(int)owner}."
+                : $"garrison: astra militarum: none of {string.Join(", ", chapter.GuardUnits.Distinct())} is in this game (the Astra Militarum mod adds them, when it is switched on); the line stands without them.");
+        }
+
         if (chapter.Titans.Length > 0 && HelsreachPlugin.GodMachines.Value)
         {
             // Titans stand on the flanks of the line, well clear of it: first to the right, the next to the left.

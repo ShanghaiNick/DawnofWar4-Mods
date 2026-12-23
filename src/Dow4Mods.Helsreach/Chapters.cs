@@ -26,6 +26,9 @@ internal sealed class Chapter
     /// <summary>Titan call-ins the player gets on top of the others, when the mod that adds them is installed.</summary>
     public string[] TitanCallIns = Array.Empty<string>();
 
+    /// <summary>Guard squads that stand as a second rank behind the allied line, when the mod that adds them is installed. Without it: nothing.</summary>
+    public string[] GuardUnits = Array.Empty<string>();
+
     /// <summary>An enemy war machine that waits before the enemy's lines in this chapter, larger and tougher than its kind. Empty: none.</summary>
     public string Boss = string.Empty;
     public string BossName = string.Empty;
@@ -70,6 +73,14 @@ internal static class Chapters
     private const string CallReaver = "strat_reaver";
     private const string CallWarlord = "strat_warlord";
 
+    // The Guard squads of the Astra Militarum mod (github.com/NVG-Games/dow4-astra-militarum), by the identifiers that
+    // mod gives them. They are used only when that mod is installed and switched on; nothing of it is part of this one.
+    private const string Kasrkin = "unit_imp_kasrkin_skm";
+    private const string SpecialWeapons = "unit_imp_specialweapons_skm";
+    private const string CommandSquad = "unit_imp_commandsquad_skm";
+    private const string Commissar = "unit_imp_commissar_skm";
+    private const string PlasmaSentinel = "unit_imp_sentinel_plasmacannon_skm";
+
     private const string BombingRun = "strat_spm_attack_bombingrun";
     private const string OrbitalStrike = "strat_spm_attack_orbitalbeam";
     private const string Reveal = "strat_spm_util_globalreveal";
@@ -95,6 +106,7 @@ internal static class Chapters
             Units = new[] { Guard, Veterans, Sentinel },
             Structures = new[] { LasTurret, BolterTurret },
             CallIns = new[] { BombingRun },
+            GuardUnits = new[] { SpecialWeapons },
             PlayerFaction = "SpaceMarine",
             EnemyFaction = "Ork",
         },
@@ -106,6 +118,7 @@ internal static class Chapters
             Units = new[] { Guard, Guard, Guard, Guard, Shock, Sentinel },
             Structures = new[] { LasTurret, Bunker, CognisLascannon, BolterTurret, LasTurret, Bunker, Artillery },
             CallIns = new[] { BombingRun, OrbitalStrike },
+            GuardUnits = new[] { CommandSquad, Commissar, Kasrkin, SpecialWeapons },
         },
         new Chapter
         {
@@ -115,6 +128,7 @@ internal static class Chapters
             Units = new[] { Guard, Guard, Veterans },
             Structures = new[] { LasTurret, BolterTurret },
             CallIns = new[] { BombingRun, OrbitalStrike },
+            GuardUnits = new[] { Kasrkin, Kasrkin },
         },
         new Chapter
         {
@@ -147,6 +161,7 @@ internal static class Chapters
             CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
             Titans = new[] { Warhound, Reaver },
             TitanCallIns = new[] { CallReaver, CallWarlord },
+            GuardUnits = new[] { CommandSquad, PlasmaSentinel },
             Boss = "unit_ork_gorkanaut_megashoota_default",
             BossName = "Gork's Hammer",
             BossScale = 1.8f,
@@ -161,6 +176,7 @@ internal static class Chapters
             Units = new[] { Guard, Guard, Shock, Tank },
             Structures = new[] { LasTurret, Bunker },
             CallIns = new[] { BombingRun, OrbitalStrike, Terminators },
+            GuardUnits = new[] { Kasrkin, Commissar },
             PlayerFaction = "SpaceMarine",
             EnemyFaction = "Ork",
         },
@@ -172,6 +188,7 @@ internal static class Chapters
             Units = new[] { Guard, Guard, Shock, Veterans, Tank },
             Structures = new[] { LasTurret, FlameBunker, Bunker, BolterTurret, LasTurret, CognisLascannon },
             CallIns = new[] { BombingRun, OrbitalStrike, Terminators, Reveal },
+            GuardUnits = new[] { CommandSquad, Commissar, Kasrkin, Kasrkin, SpecialWeapons },
         },
     };
 

@@ -50,6 +50,11 @@ Warhammer 40,000 and Dawn of War are trademarks of their owners.
 `Dow4Mods.Helsreach` adds a Helsreach entry to Campaign > New Campaign. Start Campaign begins a first cut:
 two of the game's own hive-city battles, in order. Its saves carry its own name and never replace another campaign's.
 
+Two other authors' mods are used when they are installed, and nothing changes without them: the Titans of God
+Machines (Nexus Mods, Dawn of War IV mod 63) walk with the allied line in three chapters, and the Guard squads of
+Astra Militarum (github.com/NVG-Games/dow4-astra-militarum, switched on in its own config) stand as a second rank
+behind the line in the Guard chapters. `[Campaign] GodMachines` and `[Campaign] AstraMilitarum` switch each off.
+
 The entry can show a film of your own: put an H.264 `.mp4` named `helsreach_preview.mp4` in the plugin's folder
 (`BepInEx/plugins/Dow4Mods.Helsreach`). No film is included here. Credit the one you add with `[Video] Credit` in the
 plugin's config file; the credit shows under the entry's description.
